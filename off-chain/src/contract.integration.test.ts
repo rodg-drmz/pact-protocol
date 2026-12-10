@@ -90,13 +90,27 @@ async function poll<T>(
 
     // Fund from the faucet: a small UTxO usable as collateral + large ones to
     // spend. NOTE: Yaci's topup amount is in ADA, not lovelace.
-    await provider.addressTopup(address, "10"); // collateral
-    await provider.addressTopup(address, "10000");
-    await provider.addressTopup(address, "10000");
-    await poll(
-      () => provider.fetchAddressUTxOs(address),
-      (utxos) => utxos.length >= 3,
-    );
+    // The ephemeral faucet can still be indexing its previous funding tx.
+    // Only retry its explicit rejection. Never resubmit an ambiguous request.
+    for (const [index, amount] of ["10", "10000", "10000"].entries()) {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await provider.addressTopup(address, amount);
+          break;
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          const reason = (err as { data?: { message?: string } })?.data?.message;
+          if (attempt >= 5 || !(reason === "Topup failed" || message.includes("Topup failed"))) {
+            throw err;
+          }
+          await wait(2000 * (attempt + 1));
+        }
+      }
+      await poll(
+        () => provider.fetchAddressUTxOs(address),
+        (utxos) => utxos.length >= index + 1,
+      );
+    }
 
     const network = await resolveNetwork(
       {

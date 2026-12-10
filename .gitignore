@@ -34,3 +34,4 @@ Thumbs.db
 *.vkey
 *.signed
 .env.*.local
+/devnet/yaci-cli.history

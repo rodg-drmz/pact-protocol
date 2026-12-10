@@ -97,8 +97,7 @@ teardown() {
   status=${1:-$?}
   trap - EXIT INT TERM # run once, even when a signal's exit re-fires EXIT
   if [ "$status" -ne 0 ]; then
-    echo "Recent devnet log:"
-    tail -n 80 "$LOG" 2>/dev/null || true
+    echo "Devnet failed. Inspect $LOG locally. It may contain ephemeral wallet keys."
   fi
   echo "Tearing down the ephemeral devnet ..."
   stop_devnet
