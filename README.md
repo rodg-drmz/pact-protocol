@@ -8,7 +8,7 @@ A group wants to book two four-person sessions. Three people can make only the e
 
 ## Status
 
-Development build for Cardano Preprod. The current on-chain example is the generated gift card gated by ContractsLibrary Settings. PACT settlement, participant refunds, the reviewer web app and deployment are still pending. No live funds.
+Development build targeting Cardano Preprod. The [off-chain matcher](off-chain/src/match.ts) assigns eligible deposits to complete four-person sessions. It proposes a plan without moving funds. [Tests](off-chain/src/match.test.ts) exercise 729 combinations of availability, including cases where only one session can fill. The current on-chain example is the generated gift card gated by ContractsLibrary Settings. PACT settlement, participant refunds, the reviewer web app and deployment are still pending. No live funds.
 
 [Build and submission checklist](SUBMISSION.md) · [Protocol design](spec/pact.md) · [Generated example](spec/scaffold.md)
 

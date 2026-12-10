@@ -5,7 +5,7 @@ Start with two sessions, each requiring exactly four seats, and a fixed price in
 ## Settlement
 
 1. Bind the deposit to its owner, approved session IDs, payee, price and expiry. Use an authenticated, single-use session output to prevent duplicate closure. Never put names, email addresses or calendars on chain.
-2. Find a disjoint assignment off chain. Prefer the assignment filling the most seats. Show the allocation to the participants. Optimality is a property of the matcher, not a ledger guarantee.
+2. Find a disjoint assignment off chain. Prefer the assignment filling the most seats. For equal seat counts fill the early session first, assigning fixed requests before flexible ones and sorting references within each category. Show the allocation to the participants. Optimality is a property of the matcher, not a ledger guarantee.
 3. The validator checks a full roster, one allocation per deposit, the approved terms, validity interval and exact aggregate payout. A payment covering one session cannot also satisfy a second session. Require enough separately supplied ADA for transaction fees and output minimums.
 4. Read the authentic ContractsLibrary Settings reference before settlement. A pause may block settlement. It must never prevent a participant recovering an expired deposit.
 5. After expiry, allow owner-signed recovery independent of the organizer, other pledges and Settings availability. Submit a transaction to reclaim funds. Expiry alone does not transfer them.
