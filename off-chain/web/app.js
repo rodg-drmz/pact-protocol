@@ -30,8 +30,9 @@ const dialog=$("dialog")
 const offline=typeof standalone==="function"
 const saved=new Set()
 try{for(const id of JSON.parse(localStorage.getItem("pact:saved")||"[]"))saved.add(id)}catch{}
-let plans=[],tab="discover",filter="All",current="",busy=false,timer
+let revision=0,plans=[],tab="discover",filter="All",current="",busy=false,timer
 $("#sky").innerHTML=panorama()
+if(!offline)$("footer").insertAdjacentHTML("beforeend",'<a href="/walkthrough">Solo walkthrough →</a>')
 document.querySelectorAll("[data-icon]").forEach(n=>n.innerHTML=icon(n.dataset.icon))
 function notify(msg){
   const n=$("#toast")
@@ -41,14 +42,14 @@ function notify(msg){
 }
 function card(p){
   const n=joined(p),savedIt=saved.has(p.id)
-  const status=p.refunded?"Refunded":p.sessions.some(s=>s.mine&&s.settled)?"Booked":p.expired?"Closed":p.accepts?"Joined":p.host?"Hosting":n===8?"Full":""
+  const status=p.refunded?"Refunded":p.sessions.some(s=>s.mine&&s.settled)?"Booked":p.expired?(p.accepts?"Reclaim deposit":"Closed"):p.sessions.some(s=>s.mine&&s.ready)?"Matched":p.accepts?"Joined":p.host?"Hosting":n===8?"Full":""
   return `<article>
     <div class="cover">${scene(p.category,p.id)}<span class="badge">${status||p.category}</span>
     <button class="save" data-save="${p.id}" aria-label="Save ${esc(p.title)}" aria-pressed="${savedIt}">${icon("bookmark")}</button></div>
     <div class="info">
       <div class="row"><h3><button data-open="${p.id}">${esc(p.title)}</button></h3><strong>${p.price} ₳</strong></div>
       <p>${icon("pin")}${esc(p.place)}</p>
-      <p>${icon("calendar")}${date(p.early)} · 2 times</p>
+      <p>${icon("calendar")}${date(p.early)}${date(p.early)===date(p.late)?" · 2 times":" / "+date(p.late)}</p>
       <div class="foot">${icon("group")}${n} of 8 joined <div class="meter">${Array.from({length:8},(_,i)=>'<i class="'+(i<n?'filled':'')+'"></i>').join("")}</div></div>
     </div></article>`
 }
@@ -85,7 +86,7 @@ function detail(p){
   modal(p.title,`<p class="location">${icon("pin")}${esc(p.place)} · ${p.price} ₳ per seat</p>
     <h4>${state}</h4><form id="join">${options}
     <p>${p.flexible?p.flexible+" flexible · ":""}${joined(p)} of 8 joined. Each time needs four people.</p>
-    ${canJoin?`<p>One deposit covers either choice. If you’re unmatched when booking closes, claim it back here.</p><button class="primary" disabled>Join for ${p.price} ₳</button>`:""}</form>
+    ${canJoin?`<p>One deposit covers either choice. If your seat isn’t booked by the deadline, claim it back here.</p><button class="primary" disabled>Join for ${p.price} ₳</button>`:""}</form>
     ${p.expired&&p.accepts&&!booked&&!p.refunded?'<button class="primary" data-do="refund">Reclaim '+p.price+' ₳</button>':""}
     ${matched?"<p>Your match is tentative until this group is booked. Your deposit can only be used once.</p>":""}
     ${offline&&p.host&&!p.expired&&joined(p)===0?'<button class="secondary" data-do="populate">Add seven demo guests</button>':""}
@@ -111,10 +112,11 @@ function create(){
 }
 async function request(data){
   if(offline){plans=standalone(data);return}
+  const token=++revision
   const res=await fetch("/plans",data?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)}:{})
   const result=await res.json()
   if(!res.ok)throw Error(result.error)
-  plans=result
+  if(token===revision)plans=result
 }
 async function change(action,choices,terms){
   if(busy)return
@@ -198,11 +200,13 @@ async function refresh(){
   try{
     const prev=JSON.stringify(plans)
     await request()
-    if(prev===JSON.stringify(plans))return
+    if(busy||prev===JSON.stringify(plans))return
     render()
     if(current&&dialog.open){
       const checked=[...dialog.querySelectorAll("input:checked")].map(i=>i.value)
-      detail(plans.find(p=>p.id===current))
+      const updated=plans.find(p=>p.id===current)
+      if(!updated){dialog.close();notify("This demo pact has expired.");return}
+      detail(updated)
       dialog.querySelectorAll("input").forEach(i=>i.checked=checked.includes(i.value))
       dialog.onchange()
     }

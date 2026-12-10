@@ -32,7 +32,7 @@
     "start": "tsx src/cli.ts",
     "pretest": "npm run bundle-blueprint",
     "test": "vitest run --passWithNoTests",
-    "web": "npm run build && node dist/web.js",
+    "web": "npm run preview && node dist/web.js",
     "preview": "npm run build && node scripts/preview.mjs"
   },
   "dependencies": {

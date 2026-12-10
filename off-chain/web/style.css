@@ -47,7 +47,7 @@ h2{font-size:29px;line-height:1.2;letter-spacing:-.04em}
 .sort select{appearance:none;color:#e2dcf1;field-sizing:content;width:auto}
 option{background:var(--panel)}
 #chips{gap:9px;overflow:auto;scrollbar-width:none;padding:5px;margin:-5px}
-#chips button{border-radius:30px;padding:9px 16px;font-weight:500;gap:7px;color:#d6cfe6;white-space:nowrap}
+#chips button{flex:none;border-radius:30px;padding:9px 16px;font-weight:500;gap:7px;color:#d6cfe6;white-space:nowrap}
 #chips button[aria-pressed=true]{background:#7945ea;color:white;border-color:#9466f2}
 #chips button:hover,.sort:hover{border-color:#916ad6}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:23px}
@@ -71,7 +71,7 @@ strong{color:var(--accent);white-space:nowrap;font-size:18px}
 .meter{gap:3px;margin-left:auto}
 .meter i{width:12px;height:6px;border-radius:3px;background:#433854}
 .meter .filled{background:#ac7afa}
-footer{margin:44px 0 25px;padding-top:22px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+footer a{color:var(--accent)}footer{flex-wrap:wrap;margin:44px 0 25px;padding-top:22px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
 .empty{grid-column:1/-1;text-align:center;padding:70px 0;color:var(--muted)}
 .empty a,.empty button,.content .quiet{color:var(--accent)}
 dialog{width:min(480px,94vw);border-radius:22px;border:1px solid #514064;padding:0;background:var(--panel);color:white;max-height:92dvh}

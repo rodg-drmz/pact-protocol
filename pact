@@ -13,7 +13,10 @@ if [ -d .tools ]; then
 fi
 case "${1:-}" in
   doctor) exec cardano-init doctor ;;
-  web) exec just -f off-chain/Justfile web ;;
+  web)
+    cd off-chain
+    if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then npm ci --no-audit --no-fund; fi
+    exec npm run web ;;
   devnet) exec just -f devnet/Justfile dev ;;
   test) export CARDANO_INIT_REQUIRE_DEVNET=1; exec just test ;;
   build) exec just build ;;

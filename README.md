@@ -10,7 +10,7 @@ A group wants to book two four-person sessions. Three people can make only the e
 
 With Node 22 and npm installed, run `./pact web` from the repository root and open [the local app](http://127.0.0.1:4173). Use separate browser profiles on the same machine to try a shared booking. A session cookie represents one participant. Restarting the server clears the in-memory plans. Bookmarks stay in browser storage.
 
-For a single-user walkthrough run `npm ci --prefix off-chain && npm run preview --prefix off-chain` and open `off-chain/dist/PACT.html`. This build uses esbuild to bundle the same matcher, booking logic and interface. Reload to reset it.
+Choose [Solo walkthrough](http://127.0.0.1:4173/walkthrough) in the footer to simulate a deadline or add demo guests privately. To generate a portable offline copy run `npm ci --prefix off-chain && npm run preview --prefix off-chain` and open `off-chain/dist/PACT.html`. This build uses esbuild to bundle the same matcher, booking logic and interface. Reload to reset it.
 
 1. Open Pickleball Doubles. Three people chose each time and one can play either time.
 2. Select both times and join once. Check your tentative assignment. Review each group and confirm them separately.

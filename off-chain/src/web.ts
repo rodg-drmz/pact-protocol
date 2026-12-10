@@ -11,6 +11,14 @@ createServer(async(req,res)=>{
   res.setHeader("Cache-Control","no-store");
   res.setHeader("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
   const name=req.url==="/"?"index.html":req.url?.slice(1)??"";
+  if(name==="walkthrough"){
+    res.setHeader("Content-Type","text/html; charset=utf-8");
+    const nonce=randomUUID();
+    res.setHeader("Content-Security-Policy",`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'`);
+    res.end(readFileSync(new URL("./PACT.html",import.meta.url),"utf8")
+      .replace('<script type="module">',`<script nonce="${nonce}" type="module">`));
+    return;
+  }
   if(files.has(name)){
     res.setHeader("Content-Type",name.endsWith(".js")?"text/javascript":name.endsWith(".css")?"text/css":"text/html; charset=utf-8");
     res.end(readFileSync(new URL("../web/"+name,import.meta.url)));
