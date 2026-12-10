@@ -6,9 +6,22 @@ A group wants to book two four-person sessions. Three people can make only the e
 
 **Team** — DRMZ · Rodrigo Gomez ([@rodg-drmz](https://github.com/rodg-drmz))
 
+## Try the booking demo
+
+With Node 22 and npm installed, run `./pact web` from the repository root and open [the local app](http://127.0.0.1:4173). Use separate browser profiles on the same machine to try a shared booking. A session cookie represents one participant. Restarting the server clears the in-memory plans. Bookmarks stay in browser storage.
+
+For a single-user walkthrough run `npm ci --prefix off-chain && npm run preview --prefix off-chain` and open `off-chain/dist/PACT.html`. This build uses esbuild to bundle the same matcher, booking logic and interface. Reload to reset it.
+
+1. Open Pickleball Doubles. Three people chose each time and one can play either time.
+2. Select both times and join once. Check your tentative assignment. Review each group and confirm them separately.
+3. Join Sunset Sailing and use **Simulate closing time** in the standalone preview. Reclaim the unused deposit from **My pacts**.
+4. Create a pact with two times. The standalone preview lets you add seven demo guests before joining.
+
+The San Diego activities are fictional. Payments, reserves, settlement and recovery are simulated. Only the devnet integration test currently submits transactions. The web demo uses no provider keys or wallets.
+
 ## Status
 
-Development build targeting Cardano Preprod. The [off-chain matcher](off-chain/src/match.ts) assigns eligible deposits to complete four-person sessions. It proposes a plan without moving funds. [Tests](off-chain/src/match.test.ts) exercise 729 combinations of availability, including cases where only one session can fill. The [PACT validator](on-chain/validators/pact.ak) checks four distinct deposits against one session and requires an exact payment to the venue. ContractsLibrary Settings can pause settlement. After expiry, owners can reclaim deposits even during a pause. The reviewer web app and Preprod deployment are pending. No live funds.
+Development build targeting Cardano Preprod. The [off-chain matcher](off-chain/src/match.ts) assigns eligible deposits to complete four-person sessions. It proposes a plan without moving funds. [Tests](off-chain/src/match.test.ts) exercise 729 combinations of availability, including cases where only one session can fill. The [PACT validator](on-chain/validators/pact.ak) checks four distinct deposits against one session and requires an exact payment to the venue. ContractsLibrary Settings can pause settlement. After expiry, owners can reclaim deposits even during a pause. The local demo is available. Preprod wallet integration and deployment are pending. No live funds.
 
 The [Yaci test](off-chain/src/contract.integration.test.ts) uses one disposable wallet to fund five flexible seats across two session choices. It settles four seats for 23 test ADA including the 3 ADA reserve, pauses Settings and recovers the fifth seat for 5 test ADA. This fixture checks distinct deposits. It does not establish independent human identities. The original gift-card CLI remains a scaffold example.
 

@@ -13,8 +13,9 @@ if [ -d .tools ]; then
 fi
 case "${1:-}" in
   doctor) exec cardano-init doctor ;;
+  web) exec just -f off-chain/Justfile web ;;
   devnet) exec just -f devnet/Justfile dev ;;
   test) export CARDANO_INIT_REQUIRE_DEVNET=1; exec just test ;;
   build) exec just build ;;
-  *) echo "Usage: ./pact {doctor|build|test|devnet}" >&2; exit 2 ;;
+  *) echo "Usage: ./pact {doctor|build|test|web|devnet}" >&2; exit 2 ;;
 esac

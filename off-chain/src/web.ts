@@ -1,0 +1,46 @@
+import {createServer} from "node:http";
+import {readFileSync} from "node:fs";
+import {randomUUID} from "node:crypto";
+import {act,createPlan,examples,view} from "./plans.js";
+
+const port=Number(process.env.PORT || 4173);
+const plans=examples();
+const files=new Set(["index.html","app.js","art.js","style.css"]);
+const users=new Set<string>();
+createServer(async(req,res)=>{
+  res.setHeader("Cache-Control","no-store");
+  res.setHeader("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+  const name=req.url==="/"?"index.html":req.url?.slice(1)??"";
+  if(files.has(name)){
+    res.setHeader("Content-Type",name.endsWith(".js")?"text/javascript":name.endsWith(".css")?"text/css":"text/html; charset=utf-8");
+    res.end(readFileSync(new URL("../web/"+name,import.meta.url)));
+    return;
+  }
+  if(name!=="plans"){res.writeHead(404).end();return;}
+  res.setHeader("Content-Type","application/json");
+  let user=req.headers.cookie?.match(/(?:^|; )pact=([\da-f-]+)/)?.[1]??"";
+  if(!users.has(user)){
+    if(req.method!=="GET"){res.writeHead(403).end(JSON.stringify({error:"Reload to start a demo session."}));return;}
+    user=randomUUID();
+    users.add(user);
+    res.setHeader("Set-Cookie","pact="+user+"; HttpOnly; Path=/; SameSite=Strict");
+  }
+  try{
+    if(req.method==="POST"){
+      if(req.headers["content-type"]!=="application/json" || req.headers.origin!=="http://"+req.headers.host)
+        throw Error("Open the local app to make changes.");
+      let body="";
+      for await(const chunk of req){body+=chunk; if(body.length>4096) throw Error("Request too large");}
+      const {action,id,choices,terms,version}=JSON.parse(body);
+      if(action==="create") plans.unshift(createPlan(user,terms));
+      else{
+        const p=plans.find(item=>item.id===id);
+        if(!p) throw Error("Pact not found.");
+        act(p,user,action,choices,version);
+      }
+    }
+    res.end(JSON.stringify(plans.map(p=>view(p,user))));
+  }catch(e){
+    res.writeHead(400).end(JSON.stringify({error:e instanceof Error?e.message:"Please retry."}));
+  }
+}).listen(port,"127.0.0.1",()=>console.log("PACT demo http://127.0.0.1:"+port));

@@ -58,3 +58,7 @@ redeem txhash: _install
 
 clean:
     @rm -rf node_modules dist
+
+# Run the local booking demo.
+web: _install
+    npm run web
