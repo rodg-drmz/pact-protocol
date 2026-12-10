@@ -1,28 +1,17 @@
 import { existsSync } from "node:fs";
 
 import { config as loadDotenv } from "dotenv";
-import { MeshWallet, YaciProvider } from "@meshsdk/core";
+import { MeshWallet, YaciProvider, TxBuilder, applyParamsToScript, deserializeAddress,
+  mConStr0, mConStr1, output, referenceInput, spend, guard, validity, type UTxO } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
-import { GiftCardContract, hasBundledBlueprint } from "./contract.js";
+import { bundledBlueprint, findValidator, hasBundledBlueprint, LANGUAGE_VERSION } from "./contract.js";
 import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
 import type { BuiltTx } from "@meshsdk/core";
 
-import { launchSettings, ProtocolSettings } from "./settings.js";
+import { chainTime, launchSettings, ProtocolSettings } from "./settings.js";
 
-// End-to-end integration test against a real local devnet (Yaci DevKit):
-// launch a Settings instance, lock a gift card, pause the protocol (redeeming
-// is then rejected), unpause it, and redeem. It is gated so it runs ONLY when a
-// devnet is available and the on-chain blueprint has been built:
-//
-//   • INDEXER_URL — written to ../.env by `just -f devnet/Justfile dev`, or
-//     exported by the devnet component's ephemeral `just test`.
-//   • a bundled blueprint — produced by the on-chain `just build`.
-//
-// Otherwise it skips, so `just test` stays green with no devnet. This file ends
-// in `.test.ts`, so it is excluded from the library build (tsconfig) and never
-// reaches the importable package.
-
+// The strict integration run supplies a live Yaci indexer and a compiled blueprint.
 for (const path of ["../.env", ".env.local", ".env"]) {
   if (existsSync(path)) loadDotenv({ path, override: false });
 }
@@ -37,7 +26,7 @@ const canRun = indexerUrl !== "" && hasBundledBlueprint();
 const requireDevnet = (process.env.CARDANO_INIT_REQUIRE_DEVNET ?? "").trim() !== "";
 
 if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
-  describe("GiftCard + Settings on a Yaci devnet", () => {
+  describe("PACT + Settings on a Yaci devnet", () => {
     it("must run under CARDANO_INIT_REQUIRE_DEVNET (devnet is live)", () => {
       throw new Error(
         "Devnet is live but no bundled blueprint — build the on-chain component first.",
@@ -71,8 +60,8 @@ async function poll<T>(
   throw new Error("timed out waiting for the devnet to reach the expected state");
 }
 
-(canRun ? describe : describe.skip)("GiftCard + Settings on a Yaci devnet", () => {
-  it("redeems only while the protocol is not paused", async () => {
+(canRun ? describe : describe.skip)("PACT + Settings on a Yaci devnet", () => {
+  it("settles four flexible seats and refunds an expired seat during a pause", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
 
     // A fresh throwaway wallet — no seed phrase needed, the devnet faucet funds
@@ -129,41 +118,71 @@ async function poll<T>(
     const settings = new ProtocolSettings({ ...settingsInput, deployment: launch.deployment });
     expect(await settings.read()).toEqual({ paused: false, pending: null });
 
-    const contract = new GiftCardContract({
-      provider,
-      network,
-      wallet,
-      settings: settings.ref,
-    });
 
-    const setPaused = async (paused: boolean) => {
-      const proposal = await settings.proposePaused(paused);
-      await waitForTx(provider, await signAndSubmit(proposal.built));
-      await waitUntil(provider, proposal.applyAfter);
-      await waitForTx(provider, await signAndSubmit(await settings.apply()));
-      expect(await settings.read()).toEqual({ paused, pending: null });
+    const builder = new TxBuilder({ network, provider });
+    const script = {
+      version: LANGUAGE_VERSION,
+      code: applyParamsToScript(findValidator(bundledBlueprint!, "commitment.spend"),
+        [settings.ref.policyId, settings.ref.tokenName]),
     };
+    const escrow = builder.scriptAddress(script);
+    const venue = new MeshWallet({ networkId: 0, fetcher: provider, submitter: provider,
+      key: { type: "mnemonic", words: MeshWallet.brew() as string[] } });
+    await venue.init();
+    const recipient = await venue.getChangeAddress();
+    const payee = deserializeAddress(recipient).pubKeyHash;
+    const owner = deserializeAddress(address).pubKeyHash;
+    const now = await chainTime(provider);
+    const deadline = now + 900_000;
+    const expiry = now + 30_000;
+    const price = 5_000_000n;
+    const reserve = 3_000_000n;
+    const send = async (built: BuiltTx) => {
+      await waitForTx(provider, await signAndSubmit(built));
+      return provider.fetchUTxOs(built.txHash);
+    };
+    const locked = (utxos: UTxO[]) => utxos.filter(u => u.output.address === escrow)
+      .sort((a, b) => a.input.outputIndex - b.input.outputIndex);
+    const ref = (u: UTxO) => mConStr0([u.input.txHash, BigInt(u.input.outputIndex)]);
+    const sessions = locked(await send(await builder.build(
+      ["early", "late"].map(label => output({
+        label, address: escrow, value: { lovelace: reserve },
+        datum: { type: "inline", data: mConStr0([payee, price, deadline]) },
+      })), { payer: wallet })));
+    expect(sessions).toHaveLength(2);
+    // One wallet funds five distinct UTxOs. A seat represents a deposit, not an identity.
+    const seats = locked(await send(await builder.build(
+      [deadline, deadline, deadline, deadline, expiry].map((end, index) => output({
+        label: "seat" + index, address: escrow, value: { lovelace: price },
+        datum: { type: "inline", data: mConStr1([owner, sessions.map(ref), payee, price, end]) },
+      })), { payer: wallet })));
+    expect(seats).toHaveLength(5);
+    const session = sessions[1];
+    const settlement = await builder.build([
+      ...[session, ...seats.slice(0, 4)].map((utxo, i) => spend.plutus({
+        label: "input" + i, utxo, script, redeemer: { data: mConStr0([ref(session)]) },
+      })),
+      referenceInput({ utxo: (await settings.fetch()).utxo, label: "settings" }),
+      validity({ until: deadline - 10_000 }),
+      output({ address: recipient, value: { lovelace: reserve + 4n * price } }),
+    ], { payer: wallet });
+    const paid = await send(settlement);
+    console.log("PACT settlement", settlement.signedTx!.length / 2, "bytes", settlement.exUnits);
+    expect(paid.find(u => u.output.address === recipient)?.output.amount)
+      .toEqual([{ unit: "lovelace", quantity: "23000000" }]);
 
-    // Create: mint a unique token and lock 5 ADA at the redeem script address.
-    const create = await contract.createGiftCard("IntegrationGift", {
-      lovelace: 5_000_000n,
-    });
-    await create.sign();
-    await create.submit();
-    await waitForTx(provider, create.txHash);
-    const giftUtxo = await contract.getGiftCardUtxo(create.txHash);
-    expect(giftUtxo, "the create tx should produce a gift-card UTxO").toBeDefined();
-
-    // Paused: the redeem validator rejects the spend (script evaluation fails).
-    await setPaused(true);
-    await expect(contract.redeemGiftCard(giftUtxo!)).rejects.toThrow();
-
-    // Unpaused: redeeming works again.
-    await setPaused(false);
-    const redeem = await contract.redeemGiftCard(giftUtxo!);
-    await redeem.sign();
-    await redeem.submit();
-    await waitForTx(provider, redeem.txHash);
-    expect(redeem.txHash).toMatch(/^[0-9a-f]{64}$/);
+    const proposal = await settings.proposePaused(true);
+    await send(proposal.built);
+    await waitUntil(provider, proposal.applyAfter);
+    await send(await settings.apply());
+    expect((await settings.read()).paused).toBe(true);
+    await waitUntil(provider, expiry);
+    const recovered = await send(await builder.build([
+      spend.plutus({ utxo: seats[4], script, redeemer: { data: mConStr1([]) } }),
+      guard.pubKey({ address }), validity({ from: expiry }),
+      output({ address, value: { lovelace: price } }),
+    ], { payer: wallet }));
+    expect(recovered.some(u => u.output.address === address &&
+      u.output.amount.some(a => a.unit === "lovelace" && a.quantity === price.toString()))).toBe(true);
   }, 600_000);
 });

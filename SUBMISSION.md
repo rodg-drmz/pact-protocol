@@ -12,8 +12,9 @@
 ## Engineering
 
 - [x] Generate the ContractsLibrary Settings example with Aiken, MeshJS and Yaci.
-- [ ] Replace gift-card logic with the PACT validator, matching and settlement transactions. Exercise Settings in the PACT paths.
-- [ ] Add original validator tests for the cases in [the protocol design](spec/pact.md).
+- [x] Implement the PACT validator, matcher and settlement transactions in the devnet scenario with ContractsLibrary Settings.
+- [ ] Connect the matcher and transaction builders to the application.
+- [x] Add original validator tests for the cases in [the protocol design](spec/pact.md).
 - [ ] Prove settlement and recovery on Yaci. Run both build and strict test commands from a clean checkout at the selected revision.
 - [x] Include a root .env.example with a blank provider-key field.
 - [ ] Implement a Preprod frontend with a reviewer-supplied key and document one launch command. Verify it from a clean checkout.

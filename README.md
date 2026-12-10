@@ -8,7 +8,9 @@ A group wants to book two four-person sessions. Three people can make only the e
 
 ## Status
 
-Development build targeting Cardano Preprod. The [off-chain matcher](off-chain/src/match.ts) assigns eligible deposits to complete four-person sessions. It proposes a plan without moving funds. [Tests](off-chain/src/match.test.ts) exercise 729 combinations of availability, including cases where only one session can fill. The current on-chain example is the generated gift card gated by ContractsLibrary Settings. PACT settlement, participant refunds, the reviewer web app and deployment are still pending. No live funds.
+Development build targeting Cardano Preprod. The [off-chain matcher](off-chain/src/match.ts) assigns eligible deposits to complete four-person sessions. It proposes a plan without moving funds. [Tests](off-chain/src/match.test.ts) exercise 729 combinations of availability, including cases where only one session can fill. The [PACT validator](on-chain/validators/pact.ak) checks four distinct deposits against one session and requires an exact payment to the venue. ContractsLibrary Settings can pause settlement. After expiry, owners can reclaim deposits even during a pause. The reviewer web app and Preprod deployment are pending. No live funds.
+
+The [Yaci test](off-chain/src/contract.integration.test.ts) uses one disposable wallet to fund five flexible seats across two session choices. It settles four seats for 23 test ADA including the 3 ADA reserve, pauses Settings and recovers the fifth seat for 5 test ADA. This fixture checks distinct deposits. It does not establish independent human identities. The original gift-card CLI remains a scaffold example.
 
 [Build and submission checklist](SUBMISSION.md) · [Protocol design](spec/pact.md) · [Generated example](spec/scaffold.md)
 
