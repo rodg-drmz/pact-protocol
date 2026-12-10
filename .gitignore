@@ -23,3 +23,14 @@ off-chain/.env
 # OS
 .DS_Store
 Thumbs.db
+
+# Local chain data and generated artifacts
+/devnet/logs/
+/devnet/.yaci-devnet.log
+/blueprint/plutus.json
+/on-chain/plutus.json
+/off-chain/settings.json
+*.skey
+*.vkey
+*.signed
+.env.*.local

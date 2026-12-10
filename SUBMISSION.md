@@ -1,0 +1,29 @@
+# Cardano DevX delivery checklist
+
+[Official rules](https://alwaystrue.io/terms-hackathon) · [Event and forms](https://alwaystrue.io/hackathon). Dates are December 2026 in Pacific time (UTC−8).
+
+## Entry · Thursday 10, 4:00 AM to 3:59 PM
+
+- [x] Individual Luma registration confirmed by participant.
+- [x] Public repository from creation after opening, generated scaffold as the root commit.
+- [ ] Confirm individual eligibility and complete the separate kickoff form with team, member name, registration email and repository URL. Keep personal details and confirmation receipts private.
+
+## Engineering
+
+- [x] Generate the ContractsLibrary Settings example with Aiken, MeshJS and Yaci.
+- [ ] Replace gift-card logic with the PACT validator, matching and settlement transactions. Exercise Settings in the PACT paths.
+- [ ] Add original validator tests for the cases in [the protocol design](spec/pact.md).
+- [ ] Prove settlement and recovery on Yaci. Run both build and strict test commands from a clean checkout at the selected revision.
+- [x] Include a root .env.example with a blank provider-key field.
+- [ ] Implement a Preprod frontend with a reviewer-supplied key and document one launch command. Verify it from a clean checkout.
+- [ ] Deploy to Preprod. Record actual script addresses, policy IDs and example transaction hashes in README.
+- [x] Document team, project overview and generated components. Update attribution as new dependencies are added.
+
+## Code freeze · Sunday 13 before 10:00 AM
+
+- [ ] Check all remaining requirements and confirm a clean working tree. Push the tested revision. Verify the full SHA from `git rev-parse HEAD` against `git ls-remote origin refs/heads/main`.
+- [ ] Submit the repository URL and exact tested SHA through the final form. A hosted frontend URL is optional. Retain a private receipt.
+
+## Business phase · Monday 14 and Tuesday 15
+
+- [ ] Prepare a profitability pitch using observed pilot costs and explicit assumptions. If selected, present on the recorded call. Otherwise upload the PDF to this repository by Tuesday at 10:00 AM. Do not change the submitted code.
