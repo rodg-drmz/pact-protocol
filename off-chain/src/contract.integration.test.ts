@@ -40,7 +40,20 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Sign a built transaction with its payer and submit it. Returns the tx hash. */
 async function signAndSubmit(built: BuiltTx): Promise<string> {
   await built.sign();
-  await built.submit();
+  if (built.redeemers.length === 5) {
+    console.log("PACT settlement", built.signedTx!.length / 2, "bytes", built.exUnits);
+  }
+  try {
+    await built.submit();
+  } catch (error) {
+    // Mesh wraps the ledger rejection. Keep the reason, never the request or wallet.
+    const cause = (error as { cause?: { data?: unknown } }).cause;
+    if (cause?.data) {
+      console.error("Yaci rejection", JSON.stringify(cause.data)
+        .replace(/[0-9a-f]{48,}/gi, "[hex]").slice(0, 750));
+    }
+    throw error;
+  }
   return built.txHash;
 }
 
@@ -118,7 +131,6 @@ async function poll<T>(
     const settings = new ProtocolSettings({ ...settingsInput, deployment: launch.deployment });
     expect(await settings.read()).toEqual({ paused: false, pending: null });
 
-
     const builder = new TxBuilder({ network, provider });
     const script = {
       version: LANGUAGE_VERSION,
@@ -163,11 +175,10 @@ async function poll<T>(
         label: "input" + i, utxo, script, redeemer: { data: mConStr0([ref(session)]) },
       })),
       referenceInput({ utxo: (await settings.fetch()).utxo, label: "settings" }),
-      validity({ until: deadline - 10_000 }),
+      validity({ from: now, until: now + 120_000 }),
       output({ address: recipient, value: { lovelace: reserve + 4n * price } }),
     ], { payer: wallet });
     const paid = await send(settlement);
-    console.log("PACT settlement", settlement.signedTx!.length / 2, "bytes", settlement.exUnits);
     expect(paid.find(u => u.output.address === recipient)?.output.amount)
       .toEqual([{ unit: "lovelace", quantity: "23000000" }]);
 
