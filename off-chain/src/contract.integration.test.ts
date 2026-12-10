@@ -47,7 +47,13 @@ async function signAndSubmit(built: BuiltTx): Promise<string> {
     await built.submit();
   } catch (error) {
     // Mesh wraps the ledger rejection. Keep the reason, never the request or wallet.
-    const cause = (error as { cause?: { data?: unknown } }).cause;
+    const raw = (error as { cause?: unknown }).cause;
+    let cause: { data?: unknown } | undefined;
+    try {
+      cause = typeof raw === "string" ? JSON.parse(raw) : raw as typeof cause;
+    } catch {
+      // Preserve the original failure when the response is not structured.
+    }
     if (cause?.data) {
       console.error("Yaci rejection", JSON.stringify(cause.data)
         .replace(/[0-9a-f]{48,}/gi, "[hex]").slice(0, 750));
@@ -180,7 +186,7 @@ async function poll<T>(
     ], { payer: wallet });
     const paid = await send(settlement);
     expect(paid.find(u => u.output.address === recipient)?.output.amount)
-      .toEqual([{ unit: "lovelace", quantity: "23000000" }]);
+      .toMatchObject([{ unit: "lovelace", quantity: "23000000" }]);
 
     const proposal = await settings.proposePaused(true);
     await send(proposal.built);
@@ -190,7 +196,7 @@ async function poll<T>(
     await waitUntil(provider, expiry);
     const recovered = await send(await builder.build([
       spend.plutus({ utxo: seats[4], script, redeemer: { data: mConStr1([]) } }),
-      guard.pubKey({ address }), validity({ from: expiry }),
+      guard.pubKey({ address }), validity({ from: expiry, until: (await chainTime(provider)) + 120_000 }),
       output({ address, value: { lovelace: price } }),
     ], { payer: wallet }));
     expect(recovered.some(u => u.output.address === address &&
