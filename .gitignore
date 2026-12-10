@@ -35,3 +35,4 @@ Thumbs.db
 *.signed
 .env.*.local
 /devnet/yaci-cli.history
+/.tools

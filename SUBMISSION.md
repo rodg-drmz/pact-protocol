@@ -6,7 +6,8 @@
 
 - [x] Individual Luma registration confirmed by participant.
 - [x] Public repository from creation after opening, generated scaffold as the root commit.
-- [ ] Confirm individual eligibility and complete the separate kickoff form with team, member name, registration email and repository URL. Keep personal details and confirmation receipts private.
+- [x] Solo kickoff form submitted by participant for the public repository.
+- [ ] Confirm individual eligibility. Keep personal details and confirmation receipts private.
 
 ## Engineering
 

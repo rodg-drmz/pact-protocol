@@ -22,6 +22,8 @@ just build
 CARDANO_INIT_REQUIRE_DEVNET=1 just test
 ```
 
+The optional launcher runs the same commands from the repo root. Use `./pact doctor` to check dependencies, `./pact build` to compile, and `./pact test` for the strict test suite. For a persistent development chain use `./pact devnet` separately. The launcher uses tools on PATH unless an ignored local `.tools` directory is configured.
+
 The first off-chain unit run can skip its network case. The integration step must start Yaci and rerun that case against the live devnet. Leave ports 8080 and 10000 free. No public provider key or funded wallet is needed for the local tests.
 
 The tracked root `.env` contains public network defaults only. Keep private configuration in ignored `.env.local` files. The root `.env.example` reserves the provider key for the planned frontend. The sample CLI uses its own `off-chain/.env.example`. Never use a mainnet recovery phrase.
