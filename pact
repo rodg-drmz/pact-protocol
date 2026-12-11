@@ -13,6 +13,11 @@ if [ -d .tools ]; then
 fi
 case "${1:-}" in
   doctor) exec cardano-init doctor ;;
+  connect)
+    cd off-chain
+    if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then npm ci --no-audit --no-fund; fi
+    npm run --silent build
+    exec node scripts/connect.mjs ;;
   web)
     if command -v aiken >/dev/null && command -v just >/dev/null; then just build-on-chain; fi
     cd off-chain
@@ -21,5 +26,5 @@ case "${1:-}" in
   devnet) exec just -f devnet/Justfile dev ;;
   test) export CARDANO_INIT_REQUIRE_DEVNET=1; exec just test ;;
   build) exec just build ;;
-  *) echo "Usage: ./pact {doctor|build|test|web|devnet}" >&2; exit 2 ;;
+  *) echo "Usage: ./pact {doctor|build|test|connect|web|devnet}" >&2; exit 2 ;;
 esac
