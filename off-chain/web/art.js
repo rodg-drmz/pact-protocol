@@ -109,6 +109,7 @@ const icons = {
   calendar:"M6 5h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V8q0-3 3-3M3 10h18M8 3v4m8-4v4",
   group:"M15 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 20a8 7 0 0 1 16 0M17 4q7 4 0 8m2 2q3 1 3 5",
   close:"M5 5l14 14M5 19 19 5",
+  settlement:"M3 6h18v13H3zM3 10h18m-11 5 2 2 4-4",
   All:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   Sports:"M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12Q12 12 12 2m0 20q0-10 10-10",
   Outdoors:"M2 20l8-16 8 16H2m11-10 3-4 7 14h-5M7 10l3 2 3-2",

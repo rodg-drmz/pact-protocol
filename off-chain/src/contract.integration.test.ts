@@ -26,7 +26,7 @@ const canRun = indexerUrl !== "" && hasBundledBlueprint();
 const requireDevnet = (process.env.CARDANO_INIT_REQUIRE_DEVNET ?? "").trim() !== "";
 
 if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
-  describe("PACT + Settings on a Yaci devnet", () => {
+  describe("Pledge + Settings on a Yaci devnet", () => {
     it("must run under CARDANO_INIT_REQUIRE_DEVNET (devnet is live)", () => {
       throw new Error(
         "Devnet is live but no bundled blueprint — build the on-chain component first.",
@@ -41,7 +41,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function signAndSubmit(built: BuiltTx): Promise<string> {
   await built.sign();
   if (built.redeemers.length === 5) {
-    console.log("PACT settlement", built.signedTx!.length / 2, "bytes", built.exUnits);
+    console.log("Pledge settlement", built.signedTx!.length / 2, "bytes", built.exUnits);
   }
   try {
     await built.submit();
@@ -79,7 +79,7 @@ async function poll<T>(
   throw new Error("timed out waiting for the devnet to reach the expected state");
 }
 
-(canRun ? describe : describe.skip)("PACT + Settings on a Yaci devnet", () => {
+(canRun ? describe : describe.skip)("Pledge + Settings on a Yaci devnet", () => {
   it("settles four flexible seats and refunds an expired seat during a pause", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
 

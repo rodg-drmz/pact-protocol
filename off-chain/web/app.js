@@ -1,4 +1,5 @@
 import { panorama, scene, icon, categories } from "./art.js"
+import {readPledgeItem} from "./wallet.js"
 
 const $ = s => document.querySelector(s)
 const esc = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")
@@ -10,7 +11,7 @@ const joined = p => p.sessions.reduce((n,s)=>n+s.count,p.flexible)
 const dialog=$("dialog")
 const offline=typeof standalone==="function"
 const saved=new Set()
-try{for(const id of JSON.parse(localStorage.getItem("pact:saved")||"[]"))saved.add(id)}catch{}
+try{for(const id of JSON.parse(readPledgeItem(localStorage,"saved")||"[]"))saved.add(id)}catch{}
 let revision=0,plans=[],tab="discover",filter="All",current="",busy=false,timer
 $("#sky").innerHTML=panorama()
 if(!offline)$("#mode").insertAdjacentHTML("beforeend",'<a class="quiet" href="/preprod.html">Open Cardano Preprod →</a>')
@@ -38,14 +39,14 @@ function card(p){
 function render(){
   document.querySelectorAll("nav a").forEach(a=>a.hash==="#"+tab?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"))
   $("#hero").hidden=tab!=="discover"
-  $("#heading").textContent={discover:"Explore pacts",mine:"My pacts",saved:"Saved pacts"}[tab]
+  $("#heading").textContent={discover:"Explore pledges",mine:"My pledges",saved:"Saved pledges"}[tab]
   $("#chips").innerHTML=categories.map(c=>`<button data-filter="${c}" aria-pressed="${filter===c}">${icon(c)}${c}</button>`).join("")
   const q=$(".search input").value.toLowerCase().trim()
   const list=plans.filter(p=>(tab==="discover"?!p.expired:tab==="mine"?p.host||p.accepts:saved.has(p.id)) &&
     (filter==="All"||filter===p.category) && (p.title+" "+p.place).toLowerCase().includes(q))
   const sort=$(".sort select").value
   list.sort((a,b)=>sort==="price"?a.price-b.price:sort==="full"?joined(b)-joined(a):a.early-b.early)
-  $("#results").innerHTML=list.map(card).join("")||`<div class="empty">${q||filter!=="All"?'No matching pacts. <button data-do="reset">Clear filters</button>':tab==="mine"?'Your hosted and joined pacts will appear here.':tab==="saved"?'Use the bookmark on a pact to save it here.':'No upcoming pacts.'} <a href="#discover">Discover pacts</a></div>`
+  $("#results").innerHTML=list.map(card).join("")||`<div class="empty">${q||filter!=="All"?'No matching pledges. <button data-do="reset">Clear filters</button>':tab==="mine"?'Your hosted and joined pledges will appear here.':tab==="saved"?'Use the bookmark on a pledge to save it here.':'No upcoming pledges.'} <a href="#discover">Discover pledges</a></div>`
 }
 function modal(title,body,cover=""){
   const wasOpen=dialog.open
@@ -83,14 +84,14 @@ function create(){
     const t=new Date(Date.now()+h*3600000)
     return new Date(+t-t.getTimezoneOffset()*60000).toISOString().slice(0,16)
   }
-  modal("Create a pact",`<p>Offer two times, with four seats each.</p><form id="create">
+  modal("Create a pledge",`<p>Offer two times, with four seats each.</p><form id="create">
     <label>Activity<input required name="title" maxlength="64" placeholder="e.g. Sunset pickleball"></label>
     <label>Location<input required name="place" maxlength="64" placeholder="Venue or neighborhood"></label>
     <div class="pair"><label>Category<select name="category">${categories.slice(1).map(c=>"<option>"+c+"</option>").join("")}</select></label>
     <label>Simulated deposit (₳)<input name="price" type="number" value="5" min="1" max="1000" required></label></div>
     ${[["early","First session",48],["late","Second session",51],["closes","Close booking",24]].map(([k,l,h])=>`<label>${l}<input name="${k}" type="datetime-local" required value="${local(h)}"></label>`).join("")}
     <p>Booking must close before the first session. The host reserves 3 ₳ per time. Demo only, no funds move.</p>
-    <button class="primary">Create pact</button></form>`)
+    <button class="primary">Create pledge</button></form>`)
 }
 async function request(data){
   if(offline){plans=standalone(data);return}
@@ -109,7 +110,7 @@ async function change(action,choices,terms){
     render()
     detail(plans.find(p=>p.id===current))
     if(location.hash!=="#p/"+current)history.pushState(null,"","#p/"+current)
-    dialog.querySelector("h2").insertAdjacentHTML("afterend",'<p class="demo-note" role="status">'+({create:"Pact created",join:"Demo choices saved. No ADA moved or was locked.",refund:"Refund simulated",release:"Reserve return simulated",settle:"Booking simulated",expire:"Booking closed",populate:"Seven demo guests joined"})[action]+'</p>')
+    dialog.querySelector("h2").insertAdjacentHTML("afterend",'<p class="demo-note" role="status">'+({create:"Pledge created",join:"Demo choices saved. No ADA moved or was locked.",refund:"Refund simulated",release:"Reserve return simulated",settle:"Booking simulated",expire:"Booking closed",populate:"Seven demo guests joined"})[action]+'</p>')
   }catch(e){dialog.querySelector('[role="alert"]').textContent=e.message}
   finally{busy=false}
 }
@@ -118,7 +119,7 @@ function route(){
   if(hash.startsWith("p/")){
     const p=plans.find(p=>p.id===hash.slice(2))
     if(p){render();detail(p);return}
-    notify("This demo pact is no longer available.")
+    notify("This demo pledge is no longer available.")
   }
   if(dialog.open)dialog.close()
   tab=["mine","saved"].includes(hash)?hash:"discover"
@@ -135,10 +136,10 @@ document.addEventListener("click",async e=>{
   if(d.filter){filter=d.filter;render();$("#chips [aria-pressed=true]").focus({preventScroll:true})}
   if(d.save){
     if(saved.has(d.save))saved.delete(d.save);else saved.add(d.save)
-    try{localStorage.setItem("pact:saved",JSON.stringify([...saved]))}catch{}
+    try{localStorage.setItem("pledge:saved",JSON.stringify([...saved]))}catch{}
     render()
     $('[data-save="'+d.save+'"]')?.focus({preventScroll:true})
-    notify(saved.has(d.save)?"Pact saved":"Removed from saved")
+    notify(saved.has(d.save)?"Pledge saved":"Removed from saved")
   }
   if(d.open)location.hash="p/"+d.open
   if(d.settle){
@@ -160,7 +161,7 @@ document.addEventListener("click",async e=>{
     try{await navigator.clipboard.writeText(location.href); b.textContent="Link copied"}
     catch{b.textContent=location.href}
   }
-  if(d.do==="help")modal("How PACT works",`<h4>1. Choose your times</h4><p>Select one or both sessions. A single deposit reserves one possible seat.</p><h4>2. Make a group of four</h4><p>Fixed choices get priority. PACT assigns flexible deposits once, wherever they help fill groups. Anyone can book a matched group.</p><h4>3. Book or recover</h4><p>A booking pays the venue. If your seat hasn’t been booked by the deadline, reclaim your deposit in My pacts.</p><p class="success">This local demo uses simulated ADA. Joining a demo never requests a wallet signature. ${offline?"Reload to reset this single-user preview.":"Restarting the server clears bookings."}</p><button class="primary" data-do="close">Got it</button>`)
+  if(d.do==="help")modal("How Pledge works",`<h4>1. Choose your times</h4><p>Select one or both sessions. A single deposit reserves one possible seat.</p><h4>2. Make a group of four</h4><p>Fixed choices get priority. Pledge assigns flexible deposits once, wherever they help fill groups. Anyone can book a matched group.</p><h4>3. Book or recover</h4><p>A booking pays the venue. If your seat hasn’t been booked by the deadline, reclaim your deposit in My pledges.</p><p class="success">This local demo uses simulated ADA. Joining a demo never requests a wallet signature. ${offline?"Reload to reset this single-user preview.":"Restarting the server clears bookings."}</p><button class="primary" data-do="close">Got it</button>`)
 })
 dialog.onchange=()=>{
   if($("#join button"))$("#join button").disabled=!$("#join input:checked")
@@ -187,7 +188,7 @@ async function refresh(){
     if(current&&dialog.open){
       const checked=[...dialog.querySelectorAll("input:checked")].map(i=>i.value)
       const updated=plans.find(p=>p.id===current)
-      if(!updated){dialog.close();notify("This demo pact has expired.");return}
+      if(!updated){dialog.close();notify("This demo pledge has expired.");return}
       detail(updated)
       dialog.querySelectorAll("input").forEach(i=>i.checked=checked.includes(i.value))
       dialog.onchange()
@@ -195,4 +196,4 @@ async function refresh(){
   }catch{notify("Can’t refresh bookings. Check the demo server.")}
 }
 setInterval(refresh,10000)
-request().then(route).catch(()=>$("#results").textContent="Couldn’t load pacts. Restart the demo and refresh.")
+request().then(route).catch(()=>$("#results").textContent="Couldn’t load pledges. Restart the demo and refresh.")

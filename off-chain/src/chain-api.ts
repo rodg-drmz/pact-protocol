@@ -8,7 +8,7 @@ for(const path of ["../.env","../.env.local",".env.local"])config({path,override
 const key=process.env.DEMETER_API_KEY?.trim();
 const reason=process.env.INDEXER_URL?.trim()?"Stop the devnet before using public Preprod.":
   process.env.CARDANO_NETWORK!=="preprod"?"Select Preprod in the project network configuration.":
-  !hasBundledBlueprint()?"Run ./pact build and restart the app to load the validator.":
+  !hasBundledBlueprint()?"Run ./pledge build and restart the app to load the validator.":
   !key?"Configure the Demeter Ogmios 6 Preprod key in .env.local and restart the app.":"";
 const pilot=reason?null:new Pilot(new Demeter("preprod",key!),".preprod");
 

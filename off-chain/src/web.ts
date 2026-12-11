@@ -18,7 +18,7 @@ createServer(async(req,res)=>{
     res.setHeader("Content-Type","text/html; charset=utf-8");
     const nonce=randomUUID();
     res.setHeader("Content-Security-Policy",`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'`);
-    res.end(readFileSync(new URL("./PACT.html",import.meta.url),"utf8")
+    res.end(readFileSync(new URL("./Pledge.html",import.meta.url),"utf8")
       .replace('<script type="module">',`<script nonce="${nonce}" type="module">`));
     return;
   }
@@ -29,12 +29,12 @@ createServer(async(req,res)=>{
   }
   if(name!=="plans"){res.writeHead(404).end();return;}
   res.setHeader("Content-Type","application/json");
-  let user=req.headers.cookie?.match(/(?:^|; )pact=([\da-f-]+)/)?.[1]??"";
+  let user=req.headers.cookie?.match(/(?:^|; )pledge=([\da-f-]+)/)?.[1]??"";
   if(!users.has(user)){
     if(req.method!=="GET"){res.writeHead(403).end(JSON.stringify({error:"Reload to start a demo session."}));return;}
     user=randomUUID();
     users.add(user);
-    res.setHeader("Set-Cookie","pact="+user+"; HttpOnly; Path=/; SameSite=Strict");
+    res.setHeader("Set-Cookie","pledge="+user+"; HttpOnly; Path=/; SameSite=Strict");
   }
   try{
     if(req.method==="POST"){
@@ -46,7 +46,7 @@ createServer(async(req,res)=>{
       if(action==="create") plans.unshift(createPlan(user,terms));
       else{
         const p=plans.find(item=>item.id===id);
-        if(!p) throw Error("Pact not found.");
+        if(!p) throw Error("Pledge not found.");
         act(p,user,action,choices,version);
       }
     }
@@ -54,4 +54,4 @@ createServer(async(req,res)=>{
   }catch(e){
     res.writeHead(400).end(JSON.stringify({error:e instanceof Error?e.message:"Please retry."}));
   }
-}).listen(port,"127.0.0.1",()=>console.log("PACT demo http://127.0.0.1:"+port));
+}).listen(port,"127.0.0.1",()=>console.log("Pledge demo http://127.0.0.1:"+port));

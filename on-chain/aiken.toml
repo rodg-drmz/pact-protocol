@@ -1,13 +1,13 @@
-name = "pact-protocol/on-chain"
+name = "pledge-protocol/on-chain"
 version = "0.0.0"
 compiler = "v1.1.24"
 plutus = "v3"
 license = "Apache-2.0"
-description = "On-chain validators for pact-protocol"
+description = "On-chain validators for pledge-protocol"
 
 [repository]
-user = "pact-protocol"
-project = "on-chain"
+user = "rodg-drmz"
+project = "pledge-protocol"
 platform = "github"
 
 [[dependencies]]

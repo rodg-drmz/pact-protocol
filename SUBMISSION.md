@@ -12,9 +12,9 @@
 ## Engineering
 
 - [x] Generate the ContractsLibrary Settings example with Aiken, MeshJS and Yaci.
-- [x] Implement the PACT validator, matcher and settlement transactions in the devnet scenario with ContractsLibrary Settings.
+- [x] Implement the Pledge validator, matcher and settlement transactions in the devnet scenario with ContractsLibrary Settings.
 - [x] Connect the matcher and transaction builders to the application. Offline signatures tested with disposable wallets.
-- [x] Add original validator tests for the cases in [the protocol design](spec/pact.md).
+- [x] Add original validator tests for the cases in [the protocol design](spec/pledge.md).
 - [ ] Prove settlement and recovery on Yaci. Run both build and strict test commands from a clean checkout at the selected revision.
 - [x] Include a root .env.example with a blank provider-key field.
 - [x] Implement a Preprod frontend with a reviewer-supplied Demeter Ogmios 6 key and document one launch command.

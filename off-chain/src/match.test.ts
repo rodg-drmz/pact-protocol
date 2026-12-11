@@ -8,7 +8,7 @@ const early = group(3, "early");
 const late = group(3, "late");
 const flex = group(2, "early", "late");
 
-describe("PACT two-session allocation", () => {
+describe("Pledge two-session allocation", () => {
   it("fills both sessions without spending any deposit twice", () => {
     const offers = [...flex, ...early, ...late];
     const plan = matchSessions(offers);

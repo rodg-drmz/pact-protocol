@@ -87,7 +87,7 @@ export class Demeter implements IFetcher, ISubmitter {
   }
   private async utxos(filter:object) {
     const rows=await this.rpc<Row[]>("queryLedgerState/utxo",filter);
-    // The PACT contract and wallet funding inputs never need reference scripts.
+    // The Pledge contract and wallet funding inputs never need reference scripts.
     return rows.filter(row=>!row.script).map(meshOutput);
   }
   async fetchAddressUTxOs(address:string,asset?:string){

@@ -41,7 +41,7 @@ describe("Preprod interface",()=>{
   it.runIf(hasBundledBlueprint())("builds and witnesses Settings, sessions, deposits, settlement and recovery offline",async()=>{
     // Real Mesh serialization, local evaluation and disposable signatures. This stub
     // only models spent/unspent outputs, not consensus or public network acceptance.
-    const dir=mkdtempSync(join(tmpdir(),"pact-test-"));
+    const dir=mkdtempSync(join(tmpdir(),"pledge-test-"));
     try{
       vi.useFakeTimers({toFake:["Date"]});
       const provider=new Demeter("preprod","stub");

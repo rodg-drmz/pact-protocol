@@ -7,7 +7,7 @@ function fresh() {
     price:5, closes:now+60000, early:now+120000, late:now+180000 });
 }
 
-describe("PACT booking demo", () => {
+describe("Pledge booking demo", () => {
   it("fills two groups with one more flexible deposit, then settles each separately", () => {
     const [p] = examples();
     const before = view(p,"u");

@@ -1,5 +1,5 @@
 # On-chain component (Aiken + contracts-library, beta)
-# Part of pact-protocol
+# Part of pledge-protocol
 #
 # The Settings validator the gift card reads is not built here: it ships
 # precompiled in @contracts-library/meshjs. Deploy and update it from the

@@ -1,4 +1,4 @@
-// Each reference is the unique txHash#index of a funded, eligible PACT output.
+// Each reference is the unique txHash#index of a funded, eligible Pledge output.
 // This planner proposes assignments only. Validators must recheck every term.
 export type Session = "early" | "late";
 export type Offer = { ref: string; accepts: readonly Session[] };

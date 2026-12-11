@@ -13,11 +13,11 @@ const clipboard = process.argv[2] === "--clipboard";
 
 async function readKey() {
   if (!process.stdin.isTTY) {
-    console.error("Run ./pact connect in Terminal to enter the key.");
+    console.error("Run ./pledge connect in Terminal to enter the key.");
     return "";
   }
   if (clipboard && process.platform !== "darwin") {
-    console.error("Clipboard entry requires macOS. Use ./pact connect for keyboard entry.");
+    console.error("Clipboard entry requires macOS. Use ./pledge connect for keyboard entry.");
     return "";
   }
   const silent = new Writable({write(_chunk, _encoding, done) { done(); }});

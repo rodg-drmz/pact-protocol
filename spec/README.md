@@ -1,6 +1,6 @@
 # Protocol specification
 
-This folder holds the **specification** of pact-protocol: what the protocol
+This folder holds the **specification** of pledge-protocol: what the protocol
 does and why it is safe, written as plain text (Markdown) for people to read.
 Nothing in it is executed or built.
 
@@ -23,4 +23,4 @@ against: if the code and the spec disagree, one of them is wrong.
 
 - [`giftcard.md`](giftcard.md): the gift-card example protocol shipped with the
   generated project. Replace it with your own protocol's spec.
-- [PACT](pact.md) covers deposits, session settlement and expiry recovery.
+- [Pledge](pledge.md) covers deposits, session settlement and expiry recovery.

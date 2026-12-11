@@ -1,6 +1,22 @@
 import {describe, expect, it} from "vitest"
 import {matchSessions} from "../src/match.ts"
-import {sessionProgress} from "./preprod.js"
+import {sampleMatches,sessionProgress} from "./preprod.js"
+import {readPledgeItem} from "./wallet.js"
+
+describe("Pledge browser storage migration",()=>{
+  it.each(["saved","preprod:saved","pending-tx"])("preserves %s across the rename",suffix=>{
+    const data=new Map([["pact:"+suffix,"before"]])
+    const storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)}
+    expect(readPledgeItem(storage,suffix)).toBe("before")
+    expect(data.has("pact:"+suffix)).toBe(false)
+    expect(data.get("pledge:"+suffix)).toBe("before")
+    data.set("pledge:"+suffix,"newer")
+    data.set("pact:"+suffix,"stale")
+    expect(readPledgeItem(storage,suffix)).toBe("newer")
+    storage.removeItem("pledge:"+suffix)
+    expect(readPledgeItem(storage,suffix)).toBeNull()
+  })
+})
 
 function plan(early,late,either) {
   const seats=[]
@@ -11,6 +27,10 @@ function plan(early,late,either) {
   return {hash:"plan",seats,slots:["early","late"].map(slot=>({slot,ref:slot,open:true,roster:roster[slot]}))}
 }
 describe("Participant view of two independent groups",()=>{
+  it.each([0,1,2])("shows the matcher’s actual result for the wallet-free example with %i flexible deposits",either=>{
+    const {sessions}=sessionProgress(plan(3,3,either))
+    expect(sampleMatches[either].counts).toEqual(sessions.map(s=>s.count))
+  })
   it.each([
     [1,0,0,[1,0],0],
     [0,0,1,[0,0],1],

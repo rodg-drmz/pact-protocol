@@ -35,7 +35,7 @@ export function walletAddress(hex:string){
   return core.Address.fromBytes(hex as Parameters<typeof core.Address.fromBytes>[0]).toBech32();
 }
 export function scriptFor(deployment:SettingsDeployment){
-  check(bundledBlueprint,"Compile the PACT blueprint first.");
+  check(bundledBlueprint,"Compile the Pledge blueprint first.");
   const settings=settingsRefFor(deployment,0);
   return {version:LANGUAGE_VERSION,code:applyParamsToScript(findValidator(bundledBlueprint,"commitment.spend"),
     [settings.policyId,settings.tokenName])};
@@ -128,13 +128,13 @@ export class Pilot {
       const setup=await launchSettings({...input,applyDelay:0});
       built=setup.built;
       event.deployment=setup.deployment;
-      summary="Launch PACT Settings. This wallet controls the pause key. Settings policy "+settingsRefFor(setup.deployment,0).policyId;
+      summary="Launch Pledge Settings. This wallet controls the pause key. Settings policy "+settingsRefFor(setup.deployment,0).policyId;
     }else{
       check(deployment&&escrow,"Launch and confirm Settings first.");
       const script=scriptFor(deployment);
       const settings=new ProtocolSettings({...input,deployment});
       const state=action==="refund"?undefined:await settings.fetch();
-      check(!state?.state.paused,"PACT is paused. Expired refunds remain available.");
+      check(!state?.state.paused,"Pledge is paused. Expired refunds remain available.");
       if(action==="create"){
         let plan;
         try{plan=createPlan(address,req.terms,now);}catch{throw new UserError("Check the activity, times, deadline and price.");}

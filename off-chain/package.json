@@ -1,7 +1,7 @@
 {
-  "name": "pact-protocol-off-chain",
+  "name": "pledge-protocol-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for pact-protocol — importable as a library",
+  "description": "Pledge group bookings, conditional escrow and Cardano Preprod wallet flows.",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

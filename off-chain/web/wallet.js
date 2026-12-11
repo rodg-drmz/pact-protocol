@@ -122,3 +122,17 @@ export function cardanoAddressToBech32(raw) {
   const combined = [...words, ...createChecksum(hrp, words)];
   return `${hrp}1${combined.map((word) => CHARSET[word]).join("")}`;
 }
+
+// Bring forward bookmarks and pending receipts saved before the rename.
+export function readPledgeItem(storage, suffix) {
+  const key="pledge:"+suffix
+  const previous="pact:"+suffix
+  const value=storage.getItem(key)
+  const legacy=storage.getItem(previous)
+  if (legacy===null) return value
+  try {
+    if (value===null) storage.setItem(key,legacy)
+    storage.removeItem(previous)
+  } catch { /* Reading still works when storage is read-only. */ }
+  return value ?? legacy
+}

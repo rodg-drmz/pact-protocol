@@ -12,7 +12,7 @@ use helpers.{
 }
 use protocol_settings
 
-pub type Pact {
+pub type Pledge {
   Session { payee: VerificationKeyHash, price: Int, expires: Int }
   Deposit {
     owner: VerificationKeyHash,
@@ -28,9 +28,9 @@ pub type Action {
   Refund
 }
 
-fn read_inline(input: Input) -> Pact {
+fn read_inline(input: Input) -> Pledge {
   expect InlineDatum(raw) = input.output.datum
-  expect terms: Pact = raw
+  expect terms: Pledge = raw
   terms
 }
 
@@ -61,7 +61,7 @@ fn accepts(
 // payment cannot also authorize another session or a second refund.
 validator commitment(settings_policy: PolicyId, settings_name: AssetName) {
   spend(
-    _datum: Option<Pact>,
+    _datum: Option<Pledge>,
     action: Action,
     own_ref: OutputReference,
     tx: Transaction,
@@ -165,7 +165,7 @@ fn payment(key: VerificationKeyHash, amount: Int) -> Output {
   }
 }
 
-fn locked_input(index: Int, terms: Pact, amount: Int) -> Input {
+fn locked_input(index: Int, terms: Pledge, amount: Int) -> Input {
   Input {
     output_reference: mock_output_reference(index),
     output: Output {

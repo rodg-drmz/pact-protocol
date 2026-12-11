@@ -1,5 +1,5 @@
 import {panorama, scene, icon, categories} from "./art.js"
-import {walletProviders, connectTestWallet, verifyAccount, cardanoAddressToBech32} from "./wallet.js"
+import {readPledgeItem, walletProviders, connectTestWallet, verifyAccount, cardanoAddressToBech32} from "./wallet.js"
 
 const $ = selector => document.querySelector(selector)
 const esc = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")
@@ -19,7 +19,7 @@ const presets = [
 let connected, review, ledger, ready=false, signing=false, connecting=false, refreshing
 let networkState="Checking Demeter…", filter="All", providers=[], waiting, stopPolling=0, statusTimer
 const saved = new Set()
-try { for (const id of JSON.parse(localStorage.getItem("pact:preprod:saved") || "[]")) saved.add(id) } catch {}
+try { for (const id of JSON.parse(readPledgeItem(localStorage,"preprod:saved") || "[]")) saved.add(id) } catch {}
 
 function show(id) {
   const dialog = document.getElementById(id)
@@ -53,12 +53,46 @@ async function call(data) {
 
 const templatesAndPlans = () => [...(ledger?.plans || []).map(p=>({...p,id:p.hash})), ...presets]
 const userOwns = p => connected && !p.template && (p.venue===connected.bech32 || [...p.seats,...(p.pastSeats||[])].some(s=>s.owner===connected.addr.slice(2,58)))
-const tab = () => ({"#mine":"mine","#saved":"saved"}[location.hash] || "discover")
+const tab = () => location.hash.startsWith("#invite/")?"discover":
+  ({"#how":"how","#discover":"discover","#mine":"mine","#saved":"saved"}[location.hash] || "home")
 const seatCount = p => p.seats?.length || 0
 
 const sessionName = {early:"Early", late:"Late"}
 const choiceLabel = {early:"Early only",late:"Late only",either:"Either time"}
 const choiceOf = choices => choices.length===2 ? "either" : choices[0]
+
+function livePlan() {
+  const open=ledger?.plans.filter(p=>!p.expired && p.terms.closes>Date.now() && p.slots.some(s=>s.joinable)) || []
+  return open.find(p=>p.terms.title==="Sunset Sailing") || open[0]
+}
+
+function updateLiveButtons() {
+  const p=livePlan()
+  for (const button of document.querySelectorAll('[data-action="try-live"]')) {
+    button.disabled=!ledger && networkState.startsWith("Checking")
+    button.textContent=p?"Open "+p.terms.title:ledger?"Host a test pledge":button.disabled?"Checking Preprod…":"Check Preprod connection"
+  }
+}
+
+// These three worked examples use the same six fixed deposits. In the middle
+// example the matcher breaks the tie in favor of the earlier group.
+export const sampleMatches=[
+  {counts:[3,3],outcome:"Neither session can book yet.",reason:"Three people in each group have committed. Each group needs one more deposit."},
+  {counts:[4,3],outcome:"The early session can book.",reason:"The flexible deposit takes the fourth early seat. The late group still needs one more person."},
+  {counts:[4,4],outcome:"Both sessions can book.",reason:"Each group gets its own fourth person. All eight deposits pay for exactly one seat each if both groups settle."}
+]
+function updateExample(index) {
+  const {counts,outcome,reason}=sampleMatches[index]
+  $("#sample-result").innerHTML=`<div class="sample-rosters">${counts.map((count,i)=>`<div><span>${i===0?"Early":"Late"}</span><span class="seat-dots" aria-hidden="true">${Array.from({length:4},(_,seat)=>'<i class="'+(seat<count?(seat===3?'flex-seat':'filled'):'')+'"></i>').join("")}</span><b>${count}/4</b></div>`).join("")}</div>
+    <h3>${outcome}</h3><p>${reason}</p>`
+}
+function initExample() {
+  $("#inline-example").innerHTML=`<fieldset class="time-choice"><legend>How many more can sail either time?</legend>
+    <div class="time-options">${["None","1 person","2 people"].map((label,i)=>`<label><input type="radio" name="sample-flex" value="${i}" ${i===1?"checked":""}><span>${label}</span></label>`).join("")}</div></fieldset>
+    <div id="sample-result" aria-live="polite" aria-atomic="true"></div>`
+  $("#inline-example").addEventListener("change",event=>updateExample(Number(event.target.value)))
+  updateExample(1)
+}
 
 // Only count a flexible deposit in a session when the matcher assigns it,
 // or when only one of its approved sessions is still open.
@@ -113,8 +147,8 @@ function progressRows(p,full=false) {
 function card(p,featured=false) {
   const {title, category, place, price, early, late}=p.terms
   const dateText=p.template?"Choose two session times":day(early)+(day(early)===day(late)?"":" / "+day(late))
-  return `<article class="${featured?"featured-pact":""}">
-    <div class="cover">${scene(category,p.id)}<span class="badge">${p.template?"Template":"Preprod pact"} · ${esc(category)}</span>
+  return `<article class="${featured?"featured-pledge":""}">
+    <div class="cover">${scene(category,p.id)}<span class="badge">${p.template?"Template":"Preprod pledge"} · ${esc(category)}</span>
       <button class="save" data-save="${p.id}" aria-label="Save ${esc(title)}" aria-pressed="${saved.has(p.id)}">${icon("bookmark")}</button></div>
     <div class="info"><div class="row"><h3><button data-open="${p.id}">${esc(title)}</button></h3><strong>${price} <small>tADA / seat</small></strong></div>
     <p>${icon("pin")}${esc(place)}</p><p>${icon("calendar")}${dateText}</p>
@@ -123,30 +157,68 @@ function card(p,featured=false) {
 }
 function render() {
   const view=tab(), q=$(".search input").value.trim().toLowerCase(), sort=$(".sort select").value
-  for (const a of document.querySelectorAll("nav a")) {
+  for (const a of document.querySelectorAll("#site-nav a")) {
     if (a.hash==="#"+view) a.setAttribute("aria-current","page")
     else a.removeAttribute("aria-current")
   }
-  $("#hero").hidden=view!=="discover"
-  $("#heading").textContent={discover:"Explore pacts",mine:"My pacts",saved:"Saved pacts"}[view]
+  $("#hero").hidden=view!=="home"
+  $("#process").hidden=view!=="home" && view!=="how"
+  $("#how-link").hidden=view==="how"
+  $("#guide").hidden=view!=="how"
+  $("#catalog").hidden=view==="how"
+  $("#process-heading").setAttribute("aria-level",view==="how"?"1":"2")
+  $("#heading").setAttribute("aria-level",view==="home"?"2":"1")
+  const current=$("#site-nav a[aria-current]").textContent
+  document.title=view==="home"?"Pledge · Cardano Preprod":current+" · Pledge Preprod"
+  if (view==="how") return
+  const browsing=view==="home" || view==="discover"
+  $("#heading").textContent=browsing?"Explore pledges":view==="mine"?"My pledges":"Saved pledges"
   $("#chips").innerHTML=categories.map(c=>`<button data-filter="${c}" aria-pressed="${filter===c}">${icon(c)}${c}</button>`).join("")
   const list=templatesAndPlans().filter(p=>
-    (view==="discover" || (view==="saved"?saved.has(p.id):userOwns(p))) &&
+    (browsing || (view==="saved"?saved.has(p.id):userOwns(p))) &&
     (filter==="All" || filter===p.terms.category) && (p.terms.title+" "+p.terms.place).toLowerCase().includes(q)
   )
   list.sort((a,b)=>Number(!!a.template)-Number(!!b.template) || (sort==="price"?a.terms.price-b.terms.price:
     sort==="full"?seatCount(b)-seatCount(a):(a.terms.early || 0)-(b.terms.early || 0)))
-  const empty=q || filter!=="All"?'No matching pacts. <button data-action="reset">Clear filters</button>':
-    view==="saved"?"Use the bookmark on a pact to save it here.":connected?"Your hosted pacts and active deposits will appear here.":
-    '<button data-action="wallet">Connect your wallet</button> to see your pacts.'
+  const empty=q || filter!=="All"?'No matching pledges. <button data-action="reset">Clear filters</button>':
+    view==="saved"?"Use the bookmark on a pledge to save it here.":connected?"Your hosted pledges and active deposits will appear here.":
+    '<button data-action="wallet">Connect your wallet</button> to see your pledges.'
   const published=list.filter(p=>!p.template), templates=list.filter(p=>p.template)
-  const templateHeading=view==="discover" && templates.length?'<h3 class="grid-heading">Host from a template</h3>':""
-  $("#results").innerHTML=published.map(p=>card(p,view==="discover" && published.length===1)).join("") +
+  const templateHeading=browsing && templates.length?'<h3 class="grid-heading">Host from a template</h3>':""
+  $("#results").innerHTML=published.map(p=>card(p,browsing && published.length===1)).join("") +
     templateHeading + templates.map(p=>card(p)).join("") || '<div class="empty">'+empty+'</div>'
 }
 function detail(title,body,cover="") {
   $("#detail").innerHTML=`<button class="close" aria-label="Close" data-action="cancel">${icon("close")}</button>${cover}<div class="content"><h2 id="detail-title">${esc(title)}</h2>${body}</div>`
   show("detail")
+}
+function inviteControls(pledge) {
+  const url=new URL(location.href)
+  url.search=""
+  url.hash="invite/"+pledge.hash
+  const local=["localhost","127.0.0.1","[::1]"].includes(url.hostname)
+  return `<details class="invite"><summary>Share invite</summary>
+    <p>${local?"This preview runs on your device. This link reopens the pledge here. Inviting someone on another device requires a public Pledge URL.":"Send this link in a message or add it to your event page. Guests can see the pledge before connecting a wallet."}</p>
+    <div><input readonly aria-label="Pledge invite link" value="${esc(url.href)}"><button type="button" class="quiet" data-action="copy-invite">Copy link</button></div>
+    ${!local && navigator.share?'<button type="button" class="quiet" data-action="share-invite">Share to an app…</button>':""}</details>`
+}
+async function openInvite() {
+  const hash=location.hash
+  if (!hash.startsWith("#invite/")) return
+  const id=hash.slice(8)
+  if (!/^[a-f0-9]{64}$/i.test(id)) {
+    detail("Invalid invite",'<p>Ask the host to copy a fresh invite from the pledge.</p>')
+    await refresh()
+    return
+  }
+  detail("Opening your invite",'<p role="status">Checking the pledge and its available sessions on Preprod…</p>')
+  await refresh()
+  if (location.hash!==hash || !$("#detail").open) return
+  const p=ledger?.plans.find(p=>p.hash===id.toLowerCase())
+  if (p) return viewPlan(p)
+  detail(ledger?"Pledge unavailable":"Couldn’t load this invite",ledger?
+    "<p>The Preprod server could not find that pledge. Check the invite with the host.</p>":
+    '<p>Pledge needs a connection to Preprod to check this invite.</p><button class="secondary" data-action="retry-invite">Retry invite</button>')
 }
 function viewPlan(p) {
   if (!p) return
@@ -154,8 +226,8 @@ function viewPlan(p) {
   const cover='<div class="banner">'+scene(t.category,"detail")+'</div>'
   const where=`<p class="location">${icon("pin")}${esc(t.place)} · ${t.price} tADA per seat</p>`
   if (p.template) {
-    detail(t.title, where+`<p>Activity template. Pick two times and publish your own pact on Preprod.</p>
-      <button class="primary" data-use="${p.id}">Create this pact</button>`,cover)
+    detail(t.title, where+`<p>Activity template. Pick two times and publish your own pledge on Preprod.</p>
+      <button class="primary" data-use="${p.id}">Create this pledge</button>`,cover)
     return
   }
   const mine=p.seats.find(s=>s.owner===connected?.addr.slice(2,58))
@@ -168,7 +240,7 @@ function viewPlan(p) {
     <a href="https://preprod.cardanoscan.io/transaction/${mine.ref.split("#")[0]}" target="_blank" rel="noreferrer">View deposit receipt ↗</a></div>`:previous?
     `<div class="my-deposit"><b>Your ${t.price} tADA deposit</b><span>${previous.outcome==="refund"?"Returned to your wallet":previous.session?"Paid for the "+previous.session+" session":"Deposit spent · outcome unverified"}</span>
     ${previous.receipt?`<a href="https://preprod.cardanoscan.io/transaction/${previous.receipt}" target="_blank" rel="noreferrer">View receipt ↗</a>`:""}</div>`:""
-  detail(t.title,`<section class="plan" data-parent="${p.hash}">${where}${depositState}
+  detail(t.title,`<section class="plan" data-parent="${p.hash}">${where}${inviteControls(p)}${depositState}
     ${progressRows(p,true)}
     <p class="booking-rule">Each time needs its own group of four. Both can fill if eight separate deposits cover the two groups.</p>
     ${canJoin?`<fieldset class="time-choice"><legend>When can you go?</legend>
@@ -177,9 +249,9 @@ function viewPlan(p) {
       <p class="choice-summary" aria-live="polite">Choose your availability to review one ${t.price} tADA deposit.</p>
       <button class="primary" data-action="join" disabled>${connected?"Review "+t.price+" tADA deposit":"Connect wallet to join"}</button>`:""}
     ${p.expired && !connected && (p.seats.length || p.slots.some(s=>s.open))?'<button class="secondary" data-action="wallet">Connect wallet to check recovery</button>':""}
-    <p class="close-time">Booking ${p.expired?"closed":"closes"} ${stamp(t.closes)}. You can reclaim an unspent deposit after that time with the wallet that funded it.</p>
+    <p class="close-time">Booking ${p.expired?"closed":"closes"} ${stamp(t.closes)}. Deposits stay locked until payout or the deadline. After the deadline, the wallet that funded an unspent deposit can reclaim it. This Preprod test uses tADA and makes no venue reservation.</p>
     <button class="quiet refresh-availability" data-action="refresh">Refresh availability</button>
-    <details><summary>On-chain references</summary><p>Venue · ${esc(p.venue)}</p>${p.slots.map(s=>`<p>${sessionName[s.slot]} · ${s.ref}</p>`).join("")}
+    <details><summary>On-chain references</summary><a class="text-link" href="https://preprod.cardanoscan.io/transaction/${p.hash}" target="_blank" rel="noopener noreferrer">View the pledge on Cardanoscan ↗</a><p>Venue · ${esc(p.venue)}</p>${p.slots.map(s=>`<p>${sessionName[s.slot]} · ${s.ref}</p>`).join("")}
       ${p.seats.map(s=>`<p>${choiceLabel[choiceOf(s.choices)]} · ${s.ref}</p>`).join("")}</details></section>`, cover)
 }
 
@@ -199,7 +271,7 @@ function updateChoice(plan) {
 function renderNetwork() {
   $("#network-state").textContent=networkState
   $("#settings").innerHTML=!ledger?"":ledger.policy?
-    `<details><summary>Settings policy and PACT address</summary><p>${esc(ledger.policy)}</p><p>${esc(ledger.escrow)}</p></details>`:
+    `<details><summary>Settings policy and Pledge address</summary><p>${esc(ledger.policy)}</p><p>${esc(ledger.escrow)}</p></details>`:
     ledger.receipts.some(r=>r.action==="setup")?"<p>Waiting for the Settings output. Check its receipt before trying again.</p>":
     '<p>Hosting starts with a one-time Settings transaction. The signing wallet controls the pilot’s pause key.</p><button class="secondary" data-action="setup">Review Settings launch</button>'
   $("#history").innerHTML=ledger?.receipts.length?ledger.receipts.slice().reverse().map(r=>`<div><b>${esc(r.action)}</b> · ${r.observed?"Output observed "+stamp(r.observed):"Unverified · check before retrying"}
@@ -228,13 +300,14 @@ async function refresh() {
       if (waiting && ledger.receipts.some(r=>r.hash===waiting && r.observed)) {
         message("Transaction output observed on Preprod · "+short(waiting))
         waiting=null
-        try { sessionStorage.removeItem("pact:pending-tx") } catch {}
+        try { sessionStorage.removeItem("pledge:pending-tx") } catch {}
       }
     } catch (error) {
       ledger=undefined
       networkState=error.message || "Couldn’t reach the local Preprod server."
     } finally {
       renderNetwork()
+      updateLiveButtons()
       if (JSON.stringify(ledger)!==before) render()
     }
   })()
@@ -244,6 +317,7 @@ async function refresh() {
 function renderWallet() {
   providers=walletProviders(window.cardano)
   $("#wallet-title").textContent=connected?"Connected wallet":"Connect wallet"
+  $("#wallet-guide").hidden=!!connected
   $("#wallet-hint").textContent=connected?"Cardano · Test network":"Choose a Cardano wallet set to Preprod."
   $("#account .account-label").textContent=connected?connected.name:"Connect wallet"
   $("#account .account-address").textContent=connected?short(connected.bech32):""
@@ -278,7 +352,7 @@ function renderWallet() {
     }
     $("#wallets").append(row)
   })
-  if (!providers.some(p=>p.wallet)) $("#wallet-hint").textContent="Open PACT in a browser with a Cardano wallet enabled, and select Preprod in the wallet."
+  if (!providers.some(p=>p.wallet)) $("#wallet-hint").textContent="Open Pledge in a browser with a Cardano wallet enabled, and select Preprod in the wallet."
 }
 function walletDialog() {
   $("#wallet .wallet-error").textContent=""
@@ -337,8 +411,13 @@ async function verify() {
 }
 function hostPayout() {
   const price=$("#create form").elements.price
-  $("#host-payout").textContent=price.value && price.validity.valid?
-    `For each group that settles, your wallet receives ${4*Number(price.value)} tADA from four seats plus its 3 tADA reserve. The protocol fee is 0 tADA.`:""
+  const valid=!!price.value && price.validity.valid
+  const gross=4*Number(price.value)
+  $("#host-payout").textContent=valid?
+    `On Preprod you receive ${gross} tADA from four seats plus your 3 tADA reserve. The current protocol fee is 0 tADA.`:""
+  $("#fee-preview").hidden=!valid
+  $("#fee-estimate").textContent=valid?
+    `If a future pledge charged 1% on a successful session, ${(gross/100).toFixed(2)} of the ${gross} tADA in deposits would go to the protocol and ${(gross*99/100).toFixed(2)} to the host. The 3 tADA reserve would return separately. Recovering an unspent deposit would carry no protocol fee. Network fees are separate.`:""
 }
 function create(p) {
   const form=$("#create form")
@@ -380,7 +459,7 @@ async function sign() {
   const witnesses=await connected.session.signTx(draft.tx,true)
   await verify()
   waiting=draft.hash
-  try { sessionStorage.setItem("pact:pending-tx",waiting) } catch {}
+  try { sessionStorage.setItem("pledge:pending-tx",waiting) } catch {}
   renderNetwork()
   stopPolling=Date.now()+300000
   review=undefined
@@ -407,9 +486,40 @@ function resetFilters() {
   $(".search input").value=""
   render()
 }
+function setNavOpen(open) {
+  $("#nav-toggle").setAttribute("aria-expanded",String(open))
+  $("#nav-toggle").setAttribute("aria-label",open?"Close navigation":"Open navigation")
+  $("#site-nav").classList.toggle("is-open",open)
+}
+function focusView() {
+  const selector={home:"#landing-title",how:"#process-heading"}[tab()] || "#heading"
+  $(selector).focus({preventScroll:true})
+  window.scrollTo(0,0)
+}
 function start() {
+  initExample()
+  const header=$(".site-header")
+  const navToggle=$("#nav-toggle")
+  const navOpen=()=>navToggle.getAttribute("aria-expanded")==="true"
+  navToggle.addEventListener("click",()=>{
+    setNavOpen(!navOpen())
+    if (navOpen()) $("#site-nav a").focus()
+  })
+  document.addEventListener("pointerdown",e=>{if (navOpen() && !header.contains(e.target)) setNavOpen(false)})
+  header.addEventListener("focusout",e=>{if (navOpen() && !header.contains(e.relatedTarget)) setNavOpen(false)})
+  header.addEventListener("keydown",e=>{
+    if (e.key==="Escape" && navOpen()) { setNavOpen(false); navToggle.focus() }
+  })
+  header.addEventListener("click",e=>{
+    const link=e.target.closest("a[href^='#']")
+    if (link) {
+      setNavOpen(false)
+      if (link.hash===location.hash) focusView()
+    } else if (e.target.closest(".header-actions button")!==navToggle) setNavOpen(false)
+  })
+  matchMedia("(max-width: 960px)").addEventListener("change",()=>setNavOpen(false))
   try {
-    const hash=sessionStorage.getItem("pact:pending-tx")
+    const hash=readPledgeItem(sessionStorage,"pending-tx")
     if (hash && /^[0-9a-f]{64}$/.test(hash)) {
       waiting=hash
       stopPolling=Date.now()+300000
@@ -430,7 +540,7 @@ function start() {
     if (save) {
       if (saved.has(save)) saved.delete(save)
       else saved.add(save)
-      try { localStorage.setItem("pact:preprod:saved",JSON.stringify([...saved])) } catch {}
+      try { localStorage.setItem("pledge:preprod:saved",JSON.stringify([...saved])) } catch {}
       render()
       document.querySelector('[data-save="'+save+'"]')?.focus({preventScroll:true})
       return
@@ -438,6 +548,25 @@ function start() {
     if (category) { filter=category; render(); return }
     if (open) return viewPlan(templatesAndPlans().find(p=>p.id===open))
     if (use) return create(presets.find(p=>p.id===use))
+    if (action==="retry-invite") return openInvite()
+    if (action==="copy-invite" || action==="share-invite") {
+      const input=b.closest(".invite").querySelector("input")
+      if (action==="share-invite") {
+        try { await navigator.share({title:$("#detail-title").textContent,url:input.value}); return }
+        catch (error) { if (error.name==="AbortError") return }
+      }
+      try { await navigator.clipboard.writeText(input.value); message("Invite link copied.") }
+      catch { input.focus(); input.select(); message("Copy the selected invite link.") }
+      return
+    }
+    if (action==="try-live") {
+      const p=livePlan()
+      if (p) return viewPlan(p)
+      if (ledger) return create()
+      show("network")
+      await refresh()
+      return
+    }
     if (action==="reset") return resetFilters()
     if (action==="cancel") { b.closest("dialog").close(); return }
     if (action==="wallet") return walletDialog()
@@ -459,7 +588,6 @@ function start() {
       }
       return
     }
-    if (action==="help") return detail("How PACT works",'<h4>Choose your times</h4><p>Choose Early only, Late only, or Either time. One deposit can pay for one seat.</p><h4>Match four people</h4><p>Each session needs four compatible deposits. Both sessions can pay out if each has its own set of four. A flexible deposit can appear in only one payout.</p><h4>Book or recover</h4><p>If your deposit is still unspent after booking closes, use the same wallet to recover it. This pilot uses test ADA and does not reserve a real venue.</p><button class="primary" data-action="cancel">Got it</button>')
     if (action==="sign") return transaction(sign)
     if (["setup","settle","join","refund"].includes(action)) {
       if (!connected) return walletDialog()
@@ -481,11 +609,23 @@ function start() {
   $("#review").addEventListener("close",()=>{review=undefined})
   $(".search input").oninput=render
   $(".sort select").onchange=render
-  window.addEventListener("hashchange",resetFilters)
+  window.addEventListener("hashchange",()=>{
+    setNavOpen(false)
+    resetFilters()
+    if (location.hash.startsWith("#invite/")) openInvite()
+    else {
+      if ($("#detail").open) $("#detail").close()
+      focusView()
+    }
+  })
+  $("#detail").addEventListener("close",()=>{
+    if (location.hash.startsWith("#invite/")) history.replaceState(null,"",location.pathname+location.search+"#discover")
+  })
   $("#sky").innerHTML=panorama()
   for (const el of document.querySelectorAll("[data-icon]")) el.innerHTML=icon(el.dataset.icon)
   render()
-  refresh()
+  if (location.hash.startsWith("#invite/")) openInvite()
+  else refresh()
   setInterval(()=>{
     if (!document.hidden && !signing && !$("dialog[open]")) refresh()
   },60000)

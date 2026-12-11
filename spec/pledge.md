@@ -1,4 +1,4 @@
-# PACT v0 design
+# Pledge v0 design
 
 Start with two sessions, each requiring exactly four seats, and a fixed price in test ADA. Offer one session or both at commitment time. One funded output represents one seat request. The interface distinguishes flexible interest from a confirmed booking.
 
@@ -18,7 +18,7 @@ Preprod deployment must establish how to handle provider failures and conflictin
 
 ## On-chain contract for the first Preprod version
 
-The spending script is parameterized by the deployment's Settings policy and asset name. Session and deposit outputs at this script carry inline data. Session identity is its original transaction hash and output index. Before signing, the participant must verify the organizer's published reference, payee, price and deadline. Anyone can create a lookalike output but its reference will differ. There is no PACT minting policy.
+The spending script is parameterized by the deployment's Settings policy and asset name. Session and deposit outputs at this script carry inline data. Session identity is its original transaction hash and output index. Before signing, the participant must verify the organizer's published reference, payee, price and deadline. Anyone can create a lookalike output but its reference will differ. There is no Pledge minting policy.
 
 - `Session(payee, price, expires)` holds the venue's ADA reserve. The payee is a payment verification key hash. Times are POSIX milliseconds and amounts are lovelace.
 - `Deposit(owner, choices, payee, price, expires)` holds exactly one seat price. Choices contain one or two distinct original session references. Alternative sessions share payee and price in this version. A pledge may expire independently. Each seat counts a distinct UTxO, not a verified human.
@@ -31,4 +31,4 @@ Clients must construct well-formed inline data. Sending funds to the script with
 
 The loopback coordinator uses the Demeter Ogmios 6 Preprod port for tip, ledger parameters, Plutus costs, unspent outputs and transaction delivery. A CIP-30 wallet supplies candidate inputs and signs the reviewed body. The client checks the wallet network ID, then the server resolves input references and addresses against Preprod. All app-created sessions and deposits in one activity share its deadline. The client requires at least 5 test ADA per seat. The host funds two 3 test ADA reserves. Settings comes from the locally recorded launch and is checked for new sessions, joins and settlements. Expired returns bypass Settings.
 
-The server stores public output references before attempting submission and accepts only witnesses for its own short-lived drafts. It never automatically resubmits. A reference commits to the transaction body that specified the output. Only observed session and deposit references still present at the derived PACT address enter matching. Conflicting spends invalidate stale proposals. Each settlement is independently reviewed and signed. Missing local records, external deposits and historical spends require separate reconciliation. The local booking list is not a public chain index.
+The server stores public output references before attempting submission and accepts only witnesses for its own short-lived drafts. It never automatically resubmits. A reference commits to the transaction body that specified the output. Only observed session and deposit references still present at the derived Pledge address enter matching. Conflicting spends invalidate stale proposals. Each settlement is independently reviewed and signed. Missing local records, external deposits and historical spends require separate reconciliation. The local booking list is not a public chain index.
