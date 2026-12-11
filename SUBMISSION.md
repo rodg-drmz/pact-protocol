@@ -9,6 +9,12 @@
 - [x] Solo kickoff form submitted by participant for the public repository.
 - [ ] Confirm individual eligibility. Keep personal details and confirmation receipts private.
 
+## Reviewer entry points
+
+- [Public Preprod app](https://pledge-preprod-production.up.railway.app/pledge/) and [wallet-free Sunset Sailing example](https://pledge-preprod-production.up.railway.app/pledge/#sailing-example).
+- [Protection, contract address, Settings token policy, Settings address and receipts](https://pledge-preprod-production.up.railway.app/pledge/protection).
+- [Published code](https://github.com/rodg-drmz/pledge-protocol), [specification](spec/pledge.md) and [verification workflow](https://github.com/rodg-drmz/pledge-protocol/actions/workflows/verify.yml).
+
 ## Engineering
 
 - [x] Generate the ContractsLibrary Settings example with Aiken, MeshJS and Yaci.
@@ -19,7 +25,8 @@
 - [x] Include a root .env.example with a blank provider-key field.
 - [x] Implement a Preprod frontend with a reviewer-supplied Demeter Ogmios 6 key and document one launch command.
 - [ ] Verify the frontend from a clean checkout against Preprod with independent wallets.
-- [ ] Deploy to Preprod. Record actual script addresses, policy IDs and example transaction hashes in README.
+- [x] Publish the standalone Railway pilot. Record the Settings launch, derived party-seat address and earlier pilot receipts in the README.
+- [ ] Launch a fresh party-seat invite on the hosted coordinator, fund seats from independent wallets and record a current-version payout. Keep the earlier recovery receipts labeled as pilot history.
 - [x] Document team, project overview and generated components. Update attribution as new dependencies are added.
 
 ## Code freeze · Sunday 13 before 10:00 AM
