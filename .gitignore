@@ -38,3 +38,6 @@ Thumbs.db
 /.tools
 
 /off-chain/.preprod/
+/off-chain/.private/
+/off-chain/web/preprod.js
+/off-chain/web/app.js

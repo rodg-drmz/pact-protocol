@@ -1,28 +1,14 @@
-// Bundle the actual web client and matching logic for a single-user offline walkthrough.
-import {build} from "esbuild";
-import {readFileSync,writeFileSync} from "node:fs";
-const read = name => readFileSync("web/"+name,"utf8");
-const js=await build({stdin:{contents:`
-  import {act,createPlan,examples,view} from "../src/plans.ts"
-  const sample=examples()
-  function standalone(body){
-    const user="visitor"
-    if(body){
-      const {id,action,terms,choices,version}=body
-      const pledge=sample.find(p=>p.id===id)
-      if(action==="create")sample.unshift(createPlan(user,terms))
-      else if(action==="populate" && pledge.host===user && !pledge.offers.length){
-        for(let i=0;i<7;i++)act(pledge,"guest"+i,"join",i<3?["early"]:i<6?["late"]:["early","late"])
-      }
-      else if(action==="expire")pledge.closes=Date.now()
-      else act(pledge,user,action,choices,version)
-    }
-    return sample.map(p=>view(p,user))
-  }
-  ${read("app.js")}
-`,resolveDir:process.cwd()+"/web"},bundle:true,write:false,format:"esm",target:"es2022"});
-writeFileSync("dist/Pledge.html",read("demo.html")
-  .replace('<link rel="stylesheet" href="style.css">',()=>"<style>"+read("style.css")+"</style>")
-  .replace('<script type="module" src="app.js"></script>',()=>'<script type="module">'+js.outputFiles[0].text+'</script>'));
+// Preserve the downloadable preview as the same three exercises used on the site.
+import {build} from "esbuild"
+import {readFileSync,writeFileSync} from "node:fs"
 
-if(readFileSync("dist/Pledge.html","utf8").length<30000)throw Error("Incomplete preview");
+const read=name=>readFileSync(new URL("../web/"+name,import.meta.url),"utf8")
+const panel=read("index.html").match(/<section class="practice"[\s\S]*?<\/section>/)?.[0]
+if (!panel) throw Error("Missing practice section in the main page.")
+const script=await build({
+  stdin:{contents:'import {initExamples} from "./web/examples.js"; if (location.pathname==="/walkthrough") location.replace("/preprod.html#examples"); else initExamples();',resolveDir:process.cwd()},
+  format:"esm",target:"es2022",bundle:true,minify:true,write:false
+})
+writeFileSync("dist/Pledge.html",`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pledge simulations</title><style>${read("style.css")}\n${read("preprod.css")}</style></head><body><main class="wrap">${panel}</main><script type="module">${script.outputFiles[0].text}</script></body></html>`)
+
+writeFileSync("dist/.web-build",String(Date.now()))

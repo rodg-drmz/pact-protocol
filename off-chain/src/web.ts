@@ -1,57 +1,64 @@
-import {chainApi} from "./chain-api.js";
+import {chainApi,inviteTerms,publicOrigin,verification} from "./chain-api.js";
+import {categoryImages,invitePage} from "./invite.js";
+import {protectionPage} from "./protection.js";
 import {createServer} from "node:http";
 import {readFileSync} from "node:fs";
-import {randomUUID} from "node:crypto";
-import {act,createPlan,examples,view} from "./plans.js";
 
 const port=Number(process.env.PORT || 4173);
-const plans=examples();
-const files=new Set(["demo.html","preprod.js","preprod.css","index.html","app.js","art.js","wallet.js","style.css"]);
-const walletLogos=new Set(["vespr","lace","eternl","gamechanger"].map(id=>"wallets/"+id+".png"));
-const users=new Set<string>();
+const bind=process.env.PLEDGE_BIND_ADDRESS || "127.0.0.1";
+if(bind!=="127.0.0.1" && !publicOrigin)throw Error("Configure PLEDGE_PUBLIC_ORIGIN before binding a public service.");
+const files=new Set(["preprod.js","preprod.css","index.html","style.css"]);
+const logos=new Set(["vespr","lace","eternl","gamechanger"].map(id=>"wallets/"+id+".png"));
+const images=new Set(Object.values(categoryImages).map(name=>"images/"+name+".webp"));
+const read=(name:string)=>readFileSync(new URL("../web/"+name,import.meta.url));
+
 createServer(async(req,res)=>{
   res.setHeader("Cache-Control","no-store");
   res.setHeader("Content-Security-Policy","default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
-  const name=req.url==="/"||req.url==="/preprod.html"?"index.html":req.url?.slice(1)??"";
-  if(name==="chain"){await chainApi(req,res,port);return;}
-  if(name==="walkthrough"){
+  const path=req.url?.split("?")[0]??"";
+  const mounted=path==="/pledge" || path.startsWith("/pledge/");
+  const host=req.headers.host;
+  const local=bind==="127.0.0.1" && (host==="127.0.0.1:"+port || host==="localhost:"+port) &&
+    (!publicOrigin || req.headers.origin!==publicOrigin);
+  const origin=local?"http://"+host:publicOrigin;
+  if(!local && origin && path==="/" && (req.method==="GET" || req.method==="HEAD")){
+    res.writeHead(302,{Location:"/pledge/"}).end();return;
+  }
+  if((path==="/protection" || path==="/pledge/protection/") && (req.method==="GET" || req.method==="HEAD")){
+    res.writeHead(308,{Location:"/pledge/protection"}).end();return;
+  }
+  if(!origin || (!local && !mounted)){res.writeHead(404).end();return;}
+  if(path==="/pledge"){res.writeHead(308,{Location:"/pledge/"}).end();return;}
+  const name=path.slice(mounted?8:1);
+  if(name==="chain"){await chainApi(req,res,origin,local);return;}
+  if(req.method!=="GET" && req.method!=="HEAD"){res.writeHead(405,{Allow:"GET, HEAD"}).end();return;}
+  if(name==="walkthrough" || name==="demo.html"){
+    res.writeHead(302,{Location:(mounted?"/pledge/":"/preprod.html")+"#examples"}).end();return;
+  }
+  if(name==="protection" || name==="" || name==="index.html" || name==="preprod.html" || (mounted && name.startsWith("invite/"))){
     res.setHeader("Content-Type","text/html; charset=utf-8");
-    const nonce=randomUUID();
-    res.setHeader("Content-Security-Policy",`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'`);
-    res.end(readFileSync(new URL("./Pledge.html",import.meta.url),"utf8")
-      .replace('<script type="module">',`<script nonce="${nonce}" type="module">`));
-    return;
-  }
-  if(files.has(name)||walletLogos.has(name)){
-    res.setHeader("Content-Type",walletLogos.has(name)?"image/png":name.endsWith(".js")?"text/javascript":name.endsWith(".css")?"text/css":"text/html; charset=utf-8");
-    res.end(readFileSync(new URL("../web/"+name,import.meta.url)));
-    return;
-  }
-  if(name!=="plans"){res.writeHead(404).end();return;}
-  res.setHeader("Content-Type","application/json");
-  let user=req.headers.cookie?.match(/(?:^|; )pledge=([\da-f-]+)/)?.[1]??"";
-  if(!users.has(user)){
-    if(req.method!=="GET"){res.writeHead(403).end(JSON.stringify({error:"Reload to start a demo session."}));return;}
-    user=randomUUID();
-    users.add(user);
-    res.setHeader("Set-Cookie","pledge="+user+"; HttpOnly; Path=/; SameSite=Strict");
-  }
-  try{
-    if(req.method==="POST"){
-      if(req.headers["content-type"]!=="application/json" || req.headers.origin!=="http://"+req.headers.host)
-        throw Error("Open the local app to make changes.");
-      let body="";
-      for await(const chunk of req){body+=chunk; if(body.length>4096) throw Error("Request too large");}
-      const {action,id,choices,terms,version}=JSON.parse(body);
-      if(action==="create") plans.unshift(createPlan(user,terms));
-      else{
-        const p=plans.find(item=>item.id===id);
-        if(!p) throw Error("Pledge not found.");
-        act(p,user,action,choices,version);
-      }
+    let html=read("index.html").toString();
+    if(mounted)html=html.replaceAll('href="style.css"','href="/pledge/style.css"')
+      .replaceAll('href="preprod.css"','href="/pledge/preprod.css"').replaceAll('src="preprod.js"','src="/pledge/preprod.js"');
+    if(name==="protection"){
+      let refs=null;
+      try{refs=verification();}catch{ /* The explainer remains readable while the registry is unavailable. */ }
+      html=protectionPage(html,refs,process.env.PLEDGE_SOURCE_REVISION??process.env.RAILWAY_GIT_COMMIT_SHA);
     }
-    res.end(JSON.stringify(plans.map(p=>view(p,user))));
-  }catch(e){
-    res.writeHead(400).end(JSON.stringify({error:e instanceof Error?e.message:"Please retry."}));
+    if(name.startsWith("invite/")){
+      const hash=name.slice(7).toLowerCase();
+      try{
+        const invite=/^[a-f0-9]{64}$/.test(hash)?inviteTerms(hash):undefined;
+        if(invite===null){res.writeHead(503).end("The Preprod coordinator is unavailable. Try again shortly.");return;}
+        if(!invite){res.writeHead(404).end('Pledge invite unavailable. Check the link with the host or <a href="/pledge/#discover">discover pledges</a>.');return;}
+        html=invitePage(html,invite,new URL("/pledge/invite/"+hash,origin));
+      }catch{res.writeHead(503).end("Could not load this invite. Try again shortly.");return;}
+    }
+    res.end(html);return;
   }
-}).listen(port,"127.0.0.1",()=>console.log("Pledge demo http://127.0.0.1:"+port));
+  if(files.has(name)||logos.has(name)||images.has(name)){
+    res.setHeader("Content-Type",logos.has(name)?"image/png":images.has(name)?"image/webp":name.endsWith(".js")?"text/javascript":"text/css");
+    res.end(read(name));return;
+  }
+  res.writeHead(404).end();
+}).listen(port,bind,()=>console.log("Pledge Preprod "+(publicOrigin||"http://127.0.0.1:"+port)+"/pledge/"));

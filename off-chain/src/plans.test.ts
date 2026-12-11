@@ -50,7 +50,7 @@ describe("Pledge booking demo", () => {
   });
   it("requires ordered dates and valid prices",()=>{
     const p=fresh();
-    for(const change of [{price:0},{price:1.5},{late:p.early},{closes:p.early},{title:" "}])
+    for(const change of [{capacity:1},{capacity:13},{capacity:4.5},{price:0},{price:1.5},{late:p.early},{closes:p.early},{title:" "}])
       expect(()=>createPlan("host",{...p,...change})).toThrow();
   });
 });

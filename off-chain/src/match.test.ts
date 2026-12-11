@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchSessions, type Offer, type Session } from "./match.js";
+import { matchSessions, openings, type Offer, type Session } from "./match.js";
 
 function group(n: number, ...accepts: Session[]): Offer[] {
   return Array.from({length:n}, (_, i) => ({ ref: accepts.join("-") + "#" + i, accepts }));
@@ -44,5 +44,21 @@ describe("Pledge two-session allocation", () => {
         }
       }
     }
+  });
+});
+
+describe("Whole-party allocation",()=>{
+  const pair:Offer={ref:"pair",quantity:2,accepts:["early","late"]};
+  it("packs parties into complete sessions without splitting or double counting",()=>{
+    const offers=[...group(3,"early"),...group(2,"late"),pair,...group(1,"early","late")];
+    const result=matchSessions(offers);
+    expect(result.early).not.toContain("pair");
+    expect(result.late).toContain("pair");
+    expect(result.late).toHaveLength(3);
+    expect(matchSessions([...offers].reverse())).toEqual(result);
+  });
+  it("distinguishes two open seats apart from two open seats together",()=>{
+    expect(openings([...early,...late],["early","late"],4)).toEqual({early:1,late:1,eitherSplit:2});
+    expect(matchSessions([pair,{...pair,ref:"trio",quantity:3}, {...pair,ref:"other trio",quantity:3}])).toEqual({early:[],late:[]});
   });
 });

@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from "vitest"
 import {readFileSync} from "node:fs"
-import {connectTestWallet, verifyAccount, discoverWallets, walletProviders, cardanoAddressToBech32} from "./wallet.js"
+import {connectTestWallet, restoreTestWallet, verifyAccount, discoverWallets, walletProviders, cardanoAddressToBech32} from "./wallet.js"
 
 describe("Separate demo and wallet actions", () => {
   it("discovers only named extensions and waits for a user choice", () => {
@@ -15,6 +15,8 @@ describe("Separate demo and wallet actions", () => {
     const providers=walletProviders({ccvault:wallet, eternl:wallet, other:extra})
     expect(providers.map(p=>p.name)).toEqual(["Vespr","Lace","Eternl","GameChanger","Another wallet"])
     expect(providers.filter(p=>p.wallet).map(p=>p.wallet)).toEqual([wallet,extra])
+    expect(providers.filter(p=>p.wallet).map(p=>p.key)).toEqual(["eternl","injected:other"])
+    expect(walletProviders({other:extra,ccvault:wallet}).find(p=>p.wallet===wallet).key).toBe("eternl")
     expect(walletProviders(undefined).every(p=>!p.wallet && p.url.startsWith("https://"))).toBe(true)
     expect(wallet.enable).not.toHaveBeenCalled()
   })
@@ -36,6 +38,31 @@ describe("Separate demo and wallet actions", () => {
   })
   it("preserves refusals", async () => {
     await expect(connectTestWallet({enable:async()=>{throw Error("declined")}})).rejects.toThrow("declined")
+  })
+  it("restores an authorized provider and reads the current account",async()=>{
+    const addr="60"+"ac".repeat(28)
+    const session={getNetworkId:async()=>0,getChangeAddress:async()=>addr,signTx:vi.fn()}
+    const wallet={isEnabled:vi.fn(async()=>true),enable:vi.fn(async()=>session)}
+    expect(await restoreTestWallet(wallet,()=>true)).toEqual({addr,session})
+    expect(wallet.enable).toHaveBeenCalledOnce()
+    expect(session.signTx).not.toHaveBeenCalled()
+    session.getNetworkId=async()=>1
+    await expect(restoreTestWallet(wallet,()=>true)).rejects.toThrow(/Preprod/)
+  })
+  it.each([undefined,async()=>false])("waits for an explicit connection when permission cannot be confirmed",async isEnabled=>{
+    const wallet={isEnabled,enable:vi.fn()}
+    expect(await restoreTestWallet(wallet,()=>true)).toBeUndefined()
+    expect(wallet.enable).not.toHaveBeenCalled()
+  })
+  it("honors disconnect while the permission check is pending",async()=>{
+    let finishCheck
+    const wallet={isEnabled:()=>new Promise(resolve=>{finishCheck=resolve}),enable:vi.fn()}
+    let selected=true
+    const pending=restoreTestWallet(wallet,()=>selected)
+    selected=false
+    finishCheck(true)
+    expect(await pending).toBeUndefined()
+    expect(wallet.enable).not.toHaveBeenCalled()
   })
   it("labels a simulated join before and after saving", () => {
     const source=readFileSync(new URL("./app.js",import.meta.url),"utf8")

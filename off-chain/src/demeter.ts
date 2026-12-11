@@ -49,6 +49,7 @@ export function meshOutput(row:Row):UTxO {
 }
 
 const unsupported=async ():Promise<never>=>{throw Error("History is unavailable through Ogmios");};
+export class DemeterReadError extends Error {}
 export class Demeter implements IFetcher, ISubmitter {
   readonly #key:string;
   readonly #endpoint:string;
@@ -58,13 +59,18 @@ export class Demeter implements IFetcher, ISubmitter {
     this.#endpoint="https://cardano-"+network+"-v6.ogmios-m1.dmtr.host";
   }
   private async rpc<T>(method:string,params?:object):Promise<T>{
-    const r=await fetch(this.#endpoint,{method:"POST",redirect:"error",signal:AbortSignal.timeout(20000),
-      headers:{"Content-Type":"application/json","dmtr-api-key":this.#key},
-      body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
-    if(!r.ok)throw Error("Demeter HTTP "+r.status);
-    const data=await r.json() as {id:number;result?:T;error?:{code:number}};
-    if(data.id!==1 || data.result==null || data.error)throw Error("Ogmios failed "+method);
-    return data.result;
+    try{
+      const r=await fetch(this.#endpoint,{method:"POST",redirect:"error",signal:AbortSignal.timeout(20000),
+        headers:{"Content-Type":"application/json","dmtr-api-key":this.#key},
+        body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+      if(!r.ok)throw Error("Demeter HTTP "+r.status);
+      const data=await r.json() as {id:number;result?:T;error?:{code:number}};
+      if(data.id!==1 || data.result==null || data.error)throw Error("Ogmios failed "+method);
+      return data.result;
+    }catch(error){
+      if(method==="submitTransaction")throw error;
+      throw new DemeterReadError("Demeter could not complete the Preprod read ("+method+"). Try the review again.");
+    }
   }
   async get(url:string){
     if(url!=="blocks/latest")return unsupported();

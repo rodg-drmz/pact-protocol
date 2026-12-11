@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#100c1d">
-<meta name="description" content="Make group plans on Cardano Preprod. Share an invite, choose the times you can attend, and commit one deposit for one seat.">
+<meta name="description" content="Make group plans with friends. Pick one time or both, pledge once for the seats you need, and reclaim your deposit after the deadline if it’s still unused. Powered by Cardano’s eUTXO model.">
+<meta property="og:title" content="Pledge · Make group plans. Pledge your share.">
+<meta property="og:description" content="Invite friends to a game, class, or meetup. Pledge once for the times you can join. After the deadline, you can reclaim any unused deposit. Try Pledge on Cardano Preprod.">
+<meta property="og:type" content="website">
 <title>Pledge · Cardano Preprod</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="preprod.css">
@@ -12,55 +15,65 @@
 </head>
 <body>
 <header class="site-header"><div class="wrap bar">
-<a class="logo" href="#home" aria-label="Pledge home">
+<a class="logo" href="#how" aria-label="Pledge home">
 <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke-width="6" stroke-linecap="round">
 <path stroke="#9260ff" d="M5 35V17a10 10 0 0 1 20 0v5a10 10 0 0 1-10 10"/>
 <path stroke="#dbbbff" d="M15 30V18a10 10 0 0 1 20 0v1a10 10 0 0 1-10 10H15"/>
-<path stroke="#9260ff" d="M25 21q0 7-6 10"/></svg>Pledge</a>
-<nav id="site-nav" aria-label="Main navigation"><a href="#home">Overview</a><a href="#how">How it works</a><a href="#discover">Discover pledges</a><a href="#mine">My pledges</a><a href="#saved">Saved</a></nav>
-<div class="header-actions">
-<button class="wallet-launch" id="account" data-action="wallet" aria-haspopup="dialog"><span class="account-label">Connect wallet</span><span class="account-address"></span></button>
-<button class="primary" data-action="create"><span data-icon="plus"></span>Create pledge</button>
-<button type="button" id="nav-toggle" aria-expanded="false" aria-controls="site-nav" aria-label="Open navigation"><span aria-hidden="true"></span></button></div>
+<path stroke="#9260ff" d="M25 21q0 7-6 10"/></svg><span>Pledge</span></a>
+<nav id="site-nav" aria-label="Main navigation"><a href="#how">How it Works</a><a href="#discover">Discover Pledges</a></nav>
+<div class="header-actions"><button class="wallet-launch" id="account" data-action="wallet" aria-haspopup="dialog"><span class="account-label">Connect Wallet</span><span class="account-address"></span></button></div>
 </div></header>
 <main class="wrap">
-<div id="mode"><span>Cardano Preprod · Test ADA</span><button data-action="network">Network &amp; receipts</button></div>
 <div id="pending-receipt" role="status" hidden><b>Waiting for a Preprod receipt</b> <a target="_blank" rel="noreferrer"></a></div>
+<!-- protection page -->
 <section id="hero" aria-labelledby="landing-title">
-<div id="sky"></div>
+<div class="field-layer" id="arclight-field" aria-hidden="true"></div>
 <div class="intro">
-<h1 id="landing-title" tabindex="-1">Make plans <em>that stick.</em></h1>
-<p>Offer two times. Each guest chooses when they can go and puts down one deposit. Four guests who can make the same time can book a session.</p>
-<div class="hero-actions"><a class="primary" href="#discover">Discover pledges <span data-icon="arrow"></span></a>
-<button class="learn" id="try-live" data-action="try-live" disabled>Checking Preprod…</button></div></div>
-<div class="hero-place"><span data-icon="pin"></span>San Diego Bay</div>
+<h1 id="landing-title" tabindex="-1">Make group plans. <em>Pledge your share.</em></h1>
+<p>Invite friends to a game, class, or meetup. Pick one time or both and pledge once for the seats you need. When a group fills, its deposits can pay the host. After the deadline, you can reclaim any unused pledges.</p>
+<div class="hero-actions"><button class="primary" id="try-live" data-action="try-live" hidden>Share invite</button><a class="section-link" href="#discover">Discover pledges <span data-icon="arrow"></span></a></div><p class="hero-terms">Powered by Cardano’s eUTXO model.<br>Preprod · Test ADA · 1% on successful payouts</p></div>
+<div class="invite-window" id="spotlight" aria-live="polite"></div>
 </section>
 <section id="process" aria-labelledby="process-heading">
-<div class="section-lead"><h2 id="process-heading" tabindex="-1">How it works</h2><a class="section-link" id="how-link" href="#how">Try the wallet-free example <span data-icon="arrow"></span></a></div>
+<div class="section-lead"><h2 id="process-heading">How to coordinate a group plan</h2></div>
 <ol class="process-steps" role="list">
-<li><span class="step-icon" data-icon="group"></span><div><h3>Share an invite</h3><p>The host sets two times, a deposit per seat, and a booking deadline. Guests can open the pledge before connecting a wallet.</p></div></li>
-<li><span class="step-icon" data-icon="calendar"></span><div><h3>Choose your times</h3><p>Pick early, late, or either. Your wallet locks one deposit, even when both times work for you.</p></div></li>
-<li><span class="step-icon" data-icon="settlement"></span><div><h3>Book or recover</h3><p>Four matching deposits can pay the host for one session. After the deadline, each guest can reclaim an unspent deposit.</p></div></li>
+<li><span class="step-icon" data-icon="group"></span><div><h3>Invite your group</h3><p>Choose two times, the number of seats, the deposit per person, and a deadline. Guests can open the invite and read those terms before connecting a wallet.</p></div></li>
+<li><span class="step-icon" data-icon="calendar"></span><div><h3>Pledge for your seats</h3><p>Pick early, late, or either. Coming with someone? Choose how many seats you need and keep them together with one deposit.</p></div></li>
+<li><span class="step-icon" data-icon="settlement"></span><div><h3>Pay the host when a session fills</h3><p>When enough guests can go, review and sign the group payout before the deadline. The host receives the funds and arranges the booking. If your deposit is still unused at the deadline, you can claim it back.</p></div></li>
 </ol>
-<div id="guide" hidden>
-<section class="example-panel" aria-labelledby="example-title">
-<div class="example-caption"><span class="example-type">Wallet-free example</span><h3 id="example-title">Can both sailings fill?</h3><p>Three friends can only sail early. Three others can only sail late. Each pledges 20 tADA for one seat. Try adding friends who can sail at either time.</p></div>
-<div id="inline-example"></div>
+<div class="chain-note"><span class="chain-symbol" aria-hidden="true">◇</span><div><h3>Why one deposit can back either time</h3><p>Cardano’s eUTXO model records each deposit as a separate output. Its spending rules tie it to the sessions you chose. If the early group uses your deposit, the late group needs someone else’s to fill that seat. Both sessions can go ahead when each has its own full group.</p></div></div>
+<div id="guide">
+<section class="practice" id="examples" aria-labelledby="practice-title">
+<h2 id="practice-title" tabindex="-1">Try a pledge</h2>
+<p>Try matching a group, paying a host, or claiming a deposit back. All three examples use simulated funds and work without a wallet.</p>
+<div class="practice-choices" role="group" aria-label="Simulated examples">
+<button type="button" data-example="sailing" aria-pressed="true">Sunset Sailing</button>
+<button type="button" data-example="pickleball" aria-pressed="false">Pickleball Doubles</button>
+<button type="button" data-example="pottery" aria-pressed="false">Pottery Workshop</button>
+</div>
+<div class="example-panel"><div class="example-caption"><span class="example-type" id="example-context"></span><h3 id="example-title"></h3><p id="example-description"></p></div>
+<div id="inline-example"></div></div>
 </section>
+<p class="protection-link"><a class="text-link" href="/pledge/protection">How your pledge is protected ↗</a></p>
 <div class="guide-bottom"><section class="guide-questions" aria-labelledby="questions-title"><h3 id="questions-title">Before you commit</h3>
-<details><summary>What if I can’t go?</summary><p>Once you fund your seat, it stays committed until payout or the booking deadline. If it’s still unspent after the deadline, open My pledges with the same wallet and review the recovery transaction. A deposit already paid to the host has paid for a seat.</p></details>
-<details><summary>What does the host receive?</summary><p>Four deposits of 20 tADA pay the host 80 tADA, plus the 3 tADA reserve the host put up for that session. Today’s pilot charges zero protocol fee. A proposed 1% fee on successful payouts would give the host 79.20 of the 80 tADA. Network fees are separate.</p></details>
-<details><summary>Why can a deposit only pay once?</summary><p>Cardano records each deposit as its own spendable output. A payout uses four distinct deposits that accept the same session. Once a payout uses yours, Cardano prevents the other session from spending it again.</p></details>
+<details><summary>What if I can’t go?</summary><p>Your deposit stays committed until a session uses it or bookings close. After the deadline, open My pledges with the wallet you used and review the amount available to recover. On new pledges, hosts can claim their own unused deposit and remaining session reserves together. Pledge charges no fee on recovery. Cardano network fees apply.</p></details>
+<details><summary>What does the host receive?</summary><p>Pledge earns 1% when a session pays out. In the Sunset Sailing example, four seats at 20 tADA bring in 80 tADA. The host earns 79.20 tADA and gets the full 3 tADA reserve back, for a total of 82.20 tADA. The protocol receives 0.80 tADA. Unspent deposits can be recovered in full after the deadline. Cardano network fees are separate.</p></details>
+<details><summary>Who books the venue?</summary><p>The host books with the venue and shares its confirmation with guests. A payout receipt shows the transfer to the host. Once that payout settles, any cancellation or refund has to be arranged with the host.</p></details>
+<details><summary>Why can a deposit only pay once?</summary><p>A payout spends each participating guest’s deposit. Cardano checks that each deposit is still available and approves spending it only once, even if the guest selected both times.</p></details>
 <details><summary>What do I need to try a live pledge?</summary><p>Use a Cardano wallet set to Preprod and fund it with test ADA. You review the amount and time choices before signing. This pilot tests the payment flow. No venue reservation is made.</p><a class="text-link" href="https://docs.cardano.org/cardano-testnet/tools/faucet/" target="_blank" rel="noopener noreferrer">Get test ADA ↗</a></details>
-</section><aside class="guide-next"><h3>Try it on Preprod</h3><p>Open a pledge to see its actual deposits, available sessions, and deadline.</p><a class="section-link" href="#discover">Discover pledges <span data-icon="arrow"></span></a><a class="section-link" href="/walkthrough">Open the solo walkthrough <span data-icon="arrow"></span></a></aside></div>
+</section><aside class="guide-next"><h3>Try it on Preprod</h3><p>Open a pledge to see its actual deposits, available sessions, and deadline.</p><a class="section-link" href="#discover">Discover pledges <span data-icon="arrow"></span></a></aside></div>
 </div></section>
 <section id="catalog" aria-labelledby="heading">
-<div class="toolbar"><h2 id="heading" tabindex="-1">Explore pledges</h2>
-<label class="search"><span data-icon="search"></span><input type="search" placeholder="Search pledges or places" aria-label="Search pledges or places"></label></div>
-<div class="filters"><div id="chips"></div><label class="sort"><span data-icon="sort"></span><select aria-label="Sort pledges"><option value="soon">Soonest</option><option value="price">Lowest deposit</option><option value="full">Most joined</option></select></label></div>
+<div class="catalog-head"><div><h1 id="heading" tabindex="-1">Discover pledges</h1><p id="catalog-intro">Explore group plans or use an activity template to host your own.</p></div>
+<button type="button" class="primary create-pledge" data-action="create"><span data-icon="plus"></span>Create a Pledge</button></div>
+<nav class="catalog-nav" aria-label="Pledge collections"><a href="#discover">Browse all</a><a href="#mine">My pledges</a><a href="#saved">Saved</a></nav>
+<div class="catalog-tools"><label class="search"><span data-icon="search"></span><input type="search" placeholder="Search activities or places" aria-label="Search pledges or places"></label>
+<label class="sort"><span data-icon="sort"></span><select aria-label="Sort pledges"><option value="soon">Soonest</option><option value="price">Lowest deposit</option><option value="full">Most joined</option></select></label></div>
+<div class="filters"><div id="chips"></div></div>
+<details id="previous-pledges" hidden><summary>Previous pilot · recover funds or relaunch</summary><div></div></details>
 <div class="grid" id="results" aria-live="polite">Loading pledges…</div>
 </section>
-<footer><span>Pledge by <a href="https://drmz.tech/">DRMZ</a></span><div><a href="#how">How it works</a><a href="/walkthrough">Solo walkthrough →</a></div></footer>
+<footer><span>Pledge by <a href="https://drmz.tech/">DRMZ</a></span><div id="mode"><span>Cardano Preprod · Test ADA</span><button data-action="network">Network &amp; receipts</button></div><a href="/pledge/protection">How your pledge is protected</a><a href="#examples">Try the simulations</a></footer>
 </main>
 <dialog id="detail" aria-labelledby="detail-title"></dialog>
 <dialog id="wallet" aria-labelledby="wallet-title">
@@ -104,18 +117,22 @@
 <button class="quiet" data-action="refresh">Refresh ledger</button></div></dialog>
 <p id="status" role="status"></p>
 <dialog id="create" aria-labelledby="create-title"><div class="content">
-<h2 id="create-title">Create a pledge</h2><p>Offer two independent sessions with four seats each. A participant can join either time with one deposit.</p>
+<h2 id="create-title">Create a pledge</h2><p>Choose how many people each session needs to go ahead. Each guest can pledge once for either time.</p>
 <form>
 <label>Activity<input required maxlength="64" name="title" placeholder="Pickleball Doubles"></label>
 <label>Location<input required maxlength="64" name="place" placeholder="Balboa Park"></label>
 <label>Category<select name="category"><option>Sports</option><option>Outdoors</option><option>Art</option><option>Music</option><option>Food</option><option>Learning</option></select></label>
+<label>Seats per session<input type="number" min="2" max="12" value="4" step="1" required name="capacity" aria-describedby="capacity-hint"></label>
+<p class="booking-rule" id="capacity-hint">Choose 2–12 seats. Each session can pay out when that many deposits match. The size is fixed when you publish.</p>
 <label>Deposit per seat in tADA<input type="number" min="5" max="1000" value="5" required name="price"></label>
 <label>First session · local time<input name="early" type="datetime-local" required></label>
 <label>Second session<input name="late" type="datetime-local" required></label>
 <label>Close bookings<input name="closes" type="datetime-local" required></label>
+<p id="replacement-terms" class="booking-rule" hidden>This replacement starts with a 15-minute booking window for testing. You can change the closing time before signing. The original pledge keeps its own recovery date.</p>
 <p>You’ll lock 3 tADA for each session, 6 tADA total. You can recover an unused reserve after booking closes.</p>
 <p class="host-payout" id="host-payout" aria-live="polite"></p>
-<details id="fee-preview"><summary>Preview the proposed 1% fee</summary><p id="fee-estimate"></p></details>
+<p id="fee-estimate"></p>
+<p class="connection-hint" id="create-connection" role="status" hidden></p>
 <button class="primary">Review reserves</button>
 <button type="button" class="secondary" data-action="cancel">Cancel</button>
 </form></div></dialog>

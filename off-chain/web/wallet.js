@@ -14,15 +14,16 @@ const catalog = [
 ]
 
 export function walletProviders(cardano) {
-  const providers = catalog.map(def => ({...def, wallet:undefined}))
+  const providers = catalog.map(def => ({...def, key:def.id, wallet:undefined}))
   const entries = Object.entries(cardano ?? {})
   for (const wallet of new Set(discoverWallets(cardano))) {
-    const ids = entries.filter(([,value]) => value === wallet).map(([key]) => key.toLowerCase())
+    const keys = entries.filter(([,value]) => value === wallet).map(([key]) => key).sort()
+    const ids = keys.map(key=>key.toLowerCase())
     ids.push(wallet.name.toLowerCase())
     if (ids.includes("ccvault")) ids.push("eternl")
     const known = providers.find(p => ids.includes(p.id))
     if (known) known.wallet ??= wallet
-    else providers.push({name:wallet.name, wallet})
+    else providers.push({key:"injected:"+keys[0], name:wallet.name, wallet})
   }
   return providers
 }
@@ -33,6 +34,10 @@ export async function connectTestWallet(wallet) {
   const addr=await session.getChangeAddress()
   if(!/^(?:[024]0[0-9a-f]{112}|60[0-9a-f]{56})$/i.test(addr))throw Error("Select a payment key account on Preprod.")
   return {session,addr}
+}
+
+export async function restoreTestWallet(wallet,stillSelected) {
+  if (await wallet.isEnabled?.()===true && stillSelected()) return connectTestWallet(wallet)
 }
 
 export async function verifyAccount(session,addr){

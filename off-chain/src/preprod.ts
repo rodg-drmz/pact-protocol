@@ -1,30 +1,37 @@
 import {randomUUID} from "node:crypto";
 import {mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync} from "node:fs";
-import {applyParamsToScript,core,deserializeAddress,guard,mConStr0,mConStr1,output,
-  referenceInput,spend,TxBuilder,toUtxo,validity,type BuiltTx,type UTxO} from "@meshsdk/core";
+import {applyParamsToScript,collateral,core,deserializeAddress,getUtxoMinLovelace,guard,mConStr0,mConStr1,mConStr2,output,
+  referenceInput,resolvePlutusScriptAddress,spend,TxBuilder,toUtxo,validity,type BuiltTx,type UTxO} from "@meshsdk/core";
 import {bundledBlueprint,findValidator,LANGUAGE_VERSION} from "./contract.js";
 import {Demeter} from "./demeter.js";
-import {matchSessions,type Session} from "./match.js";
+import {defaultCapacity,minCapacity,maxCapacity,validCapacity,matchSessions,openings,type Session} from "./match.js";
 import {createPlan} from "./plans.js";
 import {chainTime,launchSettings,ProtocolSettings,settingsRefFor,type SettingsDeployment} from "./settings.js";
 
 const slots:Session[]=["early","late"];
 const reserve=3000000n;
+const feeFloat=2000000n;
+export const pilotFeeBps=100 as const;
+const lovelace=(u:UTxO)=>BigInt(u.output.amount.find(a=>a.unit==="lovelace")!.quantity);
+const ada=(value:bigint)=>(Number(value)/1000000).toFixed(2);
 type Ref=UTxO["input"];
 type Terms=Parameters<typeof createPlan>[1];
+type FeeContract="fixed"|"sized"|"bundled"|"party";
+const validators:Record<FeeContract,string>={fixed:"paid_commitment.spend",sized:"sized_commitment.spend",bundled:"bundled_commitment.spend",party:"party_commitment.spend"};
 type Event={
-  action:"setup"|"create"|"join"|"settle"|"refund"; hash:string; created:number;
+  action:"setup"|"create"|"join"|"settle"|"refund"|"fundFees"|"collectFees"; feeBps?:100; balanceRef?:Ref; feeContract?:FeeContract; hash:string; created:number;
   address:string; observed?:number; proof:Ref[]; parent?:string;
-  deployment?:SettingsDeployment; terms?:Terms; choices?:Session[]; consumed?:string[];
+  deployment?:SettingsDeployment; terms?:Terms; quantity?:number; together?:boolean; choices?:Session[]; consumed?:string[];
 };
 type Request={
-  action:string; address:string; utxos:string[]; terms:Terms; parent:string;
-  choices:Session[]; slot:Session; target:string; ticket:string; witnesses:string;
+  action:string; feeContract?:FeeContract; address:string; utxos:string[]; collateralUtxos?:string[]; terms:Terms; parent:string;
+  quantity?:number; together?:boolean; choices:Session[]; slot:Session; target:string; targets?:string[]; ticket:string; witnesses:string;
 };
 type Draft={built:BuiltTx; event:Event; summary:string; ttl:number};
 export class UserError extends Error {}
 function check(ok:unknown,message:string):asserts ok {if(!ok)throw new UserError(message);}
 const id=(r:Ref)=>r.txHash+"#"+r.outputIndex;
+const planContract=(plan?:Event):FeeContract=>plan?.feeContract??((plan?.terms?.capacity??defaultCapacity)===defaultCapacity?"fixed":"sized");
 const ref=(r:Ref)=>mConStr0([r.txHash,BigInt(r.outputIndex)]);
 const amount=(terms:Terms)=>BigInt(terms.price)*1000000n;
 const key=(addr:string)=>deserializeAddress(addr).pubKeyHash;
@@ -34,23 +41,36 @@ export function walletAddress(hex:string){
     "Use a Preprod wallet with a payment key address.");
   return core.Address.fromBytes(hex as Parameters<typeof core.Address.fromBytes>[0]).toBech32();
 }
-export function scriptFor(deployment:SettingsDeployment){
+export function scriptFor(deployment:SettingsDeployment,feeBps=0,contract:FeeContract="fixed"){
   check(bundledBlueprint,"Compile the Pledge blueprint first.");
   const settings=settingsRefFor(deployment,0);
-  return {version:LANGUAGE_VERSION,code:applyParamsToScript(findValidator(bundledBlueprint,"commitment.spend"),
-    [settings.policyId,settings.tokenName])};
+  return {version:LANGUAGE_VERSION,code:applyParamsToScript(findValidator(bundledBlueprint,feeBps!==100?"commitment.spend":validators[contract]),
+    feeBps===100?[settings.policyId,settings.tokenName,deployment.authKeyHash]:[settings.policyId,settings.tokenName])};
 }
 
 // Only recognize bookings made through this coordinator. Each reference commits to
 // the exact transaction body, including the datum, amount and destination.
-export function allocation(plan:Event,events:Event[],live:Map<string,UTxO>){
+function deposits(plan:Event, events:Event[]) {
+  return events.filter(e=>e.action==="join" && e.parent===plan.hash).flatMap(e=>
+    e.proof.map(input=>({ref:id(input),address:e.address,choices:e.choices!,quantity:e.together===false?1:e.quantity??1})));
+}
+const recentlyPending=(e:Event)=>!e.observed && Date.now()-e.created<360000;
+export function allocation(plan:Event,events:Event[],live:Map<string,UTxO>,pending:Event[]=[]){
   const available=slots.filter((_,i)=>live.has(id(plan.proof[i])));
-  const seats=events.filter(e=>e.action==="join"&&e.parent===plan.hash&&live.has(id(e.proof[0])));
-  const offers=seats.map(e=>({ref:id(e.proof[0]),accepts:e.choices!.filter(s=>available.includes(s))}))
+  const seats=deposits(plan,events).filter(s=>live.has(s.ref));
+  const offers=(items:typeof seats)=>items.map(s=>({ref:s.ref,quantity:s.quantity,accepts:s.choices.filter(choice=>available.includes(choice))}))
     .filter(o=>o.accepts.length);
-  const joinable=available.filter(slot=>offers.length<available.length*4 &&
-    offers.filter(o=>o.accepts.length===1 && o.accepts[0]===slot).length<4);
-  return {available,joinable,seats,rosters:matchSessions(offers)};
+  const capacity=plan.terms?.capacity??defaultCapacity;
+  const confirmed=offers(seats);
+  const room=openings([...confirmed,...offers(deposits(plan,pending))],available,capacity);
+  const joinable=available.filter(slot=>room[slot]>0);
+  return {available,joinable,seats,room,rosters:matchSessions(confirmed,capacity)};
+}
+
+function checkRoom(choices:Session[], quantity:number, together:boolean, room:ReturnType<typeof openings>){
+  const limit=choices.length===1?room[choices[0]]:together?Math.max(room.early,room.late):room.eitherSplit;
+  check(choices.every(s=>room[s]>0) && quantity<=limit,
+    "There are too few available seats for this selection. A group has filled or closed. Refresh availability.");
 }
 
 export class Pilot {
@@ -69,7 +89,38 @@ export class Pilot {
     writeFileSync(path+".tmp",JSON.stringify(e),{mode:0o600});
     renameSync(path+".tmp",path);
   }
-  private async ledger(){
+  inviteTerms(hash:string){
+    if(!/^[a-f0-9]{64}$/.test(hash))return;
+    let contents:string;
+    try{contents=readFileSync(this.dir+"/"+hash+".json","utf8");}
+    catch(error){if((error as NodeJS.ErrnoException).code==="ENOENT")return;throw error;}
+    const event=JSON.parse(contents) as Event;
+    if(event.hash===hash && event.action==="create" && event.observed && event.terms)
+      return {terms:event.terms,acceptsDeposits:event.feeBps===100};
+  }
+  verification(){
+    const events=this.read().filter(e=>e.observed);
+    const launch=events.find(e=>e.action==="setup" && e.deployment);
+    if(!launch?.deployment)return null;
+    const deployment=launch.deployment, settings=settingsRefFor(deployment,0);
+    const contract=resolvePlutusScriptAddress(scriptFor(deployment,100,"party"),0);
+    const plans=events.filter(e=>e.action==="create" && e.terms);
+    function example(plan:Event){
+      const joins=events.filter(e=>e.parent===plan.hash && e.action==="join");
+      const spends=events.filter(e=>e.parent===plan.hash && (e.action==="settle" || e.action==="refund"));
+      const spendFor=(seat:Event)=>spends.find(e=>seat.proof.some(r=>e.consumed?.includes(id(r))));
+      const seat=joins.find(j=>spendFor(j)?.action==="settle")??joins.find(j=>spendFor(j))??joins[0];
+      const outcome=seat && spendFor(seat);
+      const script=scriptFor(deployment,plan.feeBps??0,planContract(plan));
+      return {title:plan.terms!.title,creation:plan.hash,deposit:seat?.hash,
+        outcome:outcome?{action:outcome.action,hash:outcome.hash}:undefined,
+        contract:resolvePlutusScriptAddress(script,0)};
+    }
+    const pick=(party:boolean)=>plans.filter(p=>(planContract(p)==="party")===party).reverse()
+      .map(example).sort((a,b)=>Number(!!b.outcome)-Number(!!a.outcome) || Number(!!b.deposit)-Number(!!a.deposit))[0];
+    return {contract,policy:settings.policyId,settings:settings.address,launch:launch.hash,current:pick(true),earlier:pick(false)};
+  }
+  private async ledger(recoveryTargets?:Ref[]){
     const records=this.read();
     const now=await chainTime(this.provider);
     check(Number.isFinite(now)&&Math.abs(now-Date.now())<300000,"Demeter tip is stale. Check the Preprod port.");
@@ -82,44 +133,88 @@ export class Pilot {
       }
     }
     const events=records.filter(e=>e.observed);
-    const deployment=events.find(e=>e.action==="setup")?.deployment;
+    const setup=events.find(e=>e.action==="setup");
+    const deployment=setup?.deployment,treasury=setup?.address;
     const builder=new TxBuilder({provider:this.provider,network});
-    const escrow=deployment?builder.scriptAddress(scriptFor(deployment)):undefined;
-    const rows=escrow?await this.provider.fetchAddressUTxOs(escrow):[];
-    const live=new Map(rows.map(u=>[id(u.input),u]));
-    return {now,events,records,deployment,builder,escrow,live};
+    const escrow=deployment?builder.scriptAddress(scriptFor(deployment,100)):undefined;
+    const legacy=deployment?builder.scriptAddress(scriptFor(deployment)):undefined;
+    const sizedEscrow=deployment?builder.scriptAddress(scriptFor(deployment,100,"sized")):undefined;
+    const bundledEscrow=deployment?builder.scriptAddress(scriptFor(deployment,100,"bundled")):undefined;
+    const partyEscrow=deployment?builder.scriptAddress(scriptFor(deployment,100,"party")):undefined;
+    // Each confirmed record already identifies its exact on-chain outputs.
+    // Query those references directly; an address scan can time out on Preprod.
+    const refs=recoveryTargets??events.flatMap(e=>[
+      ...(e.action==="create" || e.action==="join"?e.proof:[]),
+      ...(e.balanceRef?[e.balanceRef]:[])
+    ]);
+    const rows:UTxO[]=[];
+    for(let start=0;start<refs.length;start+=100)
+      rows.push(...await this.provider.byRef(refs.slice(start,start+100)));
+    const scripts=new Set([legacy,escrow,sizedEscrow,bundledEscrow,partyEscrow]);
+    const live=new Map(rows.filter(u=>scripts.has(u.output.address)).map(u=>[id(u.input),u]));
+    const balances=events.flatMap(e=>e.balanceRef?[live.get(id(e.balanceRef))]:[]).filter((u):u is UTxO=>!!u);
+    return {now,events,records,deployment,builder,escrow,sizedEscrow,bundledEscrow,partyEscrow,legacy,live,treasury,balances};
   }
   async status(){
-    const {now,events,records,deployment,escrow,live}=await this.ledger();
+    const {now,events,records,deployment,escrow,sizedEscrow,bundledEscrow,partyEscrow,live,treasury,balances}=await this.ledger();
     const plans=events.filter(e=>e.action==="create").map(e=>{
-      const {available,joinable,seats,rosters}=allocation(e,events,live);
-      const pastSeats=events.filter(s=>s.action==="join"&&s.parent===e.hash&&!live.has(id(s.proof[0]))).map(s=>{
-        const spent=events.find(r=>r.parent===e.hash&&r.consumed?.includes(id(s.proof[0])));
+      const {available,joinable,seats,room,rosters}=allocation(e,events,live,records.filter(recentlyPending));
+      const pastSeats=deposits(e,events).filter(s=>!live.has(s.ref)).map(s=>{
+        const spent=events.find(r=>r.parent===e.hash&&r.consumed?.includes(s.ref));
         const session=spent?.action==="settle"?slots.find((_,i)=>spent.consumed?.includes(id(e.proof[i]))):undefined;
-        return {owner:key(s.address),outcome:spent?.action,receipt:spent?.hash,session};
+        return {ref:s.ref,quantity:s.quantity,owner:key(s.address),outcome:spent?.action,receipt:spent?.hash,session};
       });
-      return {hash:e.hash,terms:e.terms,venue:e.address,expired:e.terms!.closes<=now,pastSeats,
-        slots:slots.map((slot,i)=>({slot,open:available.includes(slot),joinable:joinable.includes(slot),ref:id(e.proof[i]),roster:rosters[slot]})),
-        seats:seats.map(s=>({ref:id(s.proof[0]),choices:s.choices,owner:key(s.address)}))};
+      return {hash:e.hash,feeBps:e.feeBps??0,partySeats:planContract(e)==="party",room,bundleRecovery:e.feeBps===100 && ["bundled","party"].includes(planContract(e)),terms:e.terms,venue:e.address,hostKey:key(e.address),expired:e.terms!.closes<=now,pastSeats,
+        slots:slots.map((slot,i)=>({slot,open:available.includes(slot),joinable:e.feeBps===100 && joinable.includes(slot),ref:id(e.proof[i]),roster:rosters[slot]})),
+        seats:seats.map(s=>({ref:s.ref,quantity:s.quantity,choices:s.choices,owner:key(s.address)}))};
     });
-    return {escrow,policy:deployment?settingsRefFor(deployment,0).policyId:null,plans,
+    const account=(address?:string)=>{
+      const balance=balances.find(u=>u.output.address===address);
+      return balance?String(lovelace(balance)-feeFloat):null;
+    };
+    const feeAccounts={fixed:account(escrow),sized:account(sizedEscrow),bundled:account(bundledEscrow),party:account(partyEscrow)};
+    return {escrow:partyEscrow,feeBps:pilotFeeBps,treasury,capacityRange:{min:minCapacity,max:maxCapacity},feeAccounts,feeBalance:feeAccounts.fixed,policy:deployment?settingsRefFor(deployment,0).policyId:null,plans,
       receipts:records.map(({action,hash,observed,created,parent,consumed})=>({action,hash,observed,created,parent,consumed}))};
+  }
+  private async canPayFeeDirectly(address:string,fee:bigint){
+    const {coinsPerUtxoSize}=await this.provider.fetchProtocolParameters();
+    const minimum=getUtxoMinLovelace({address,amount:[{unit:"lovelace",quantity:fee.toString()}]},coinsPerUtxoSize);
+    return fee>=minimum;
+  }
+  private async walletInputs(cbors:string[]){
+    const candidates=cbors.flatMap(c=>{
+      check(typeof c==="string","Invalid wallet input.");
+      try{
+        const input=toUtxo(c);
+        return Object.keys(input.value).length===1 && !input.datum && !input.script?[input]:[];
+      }catch{return [];} // An unsupported output cannot fund this transaction.
+    });
+    const funding=await this.provider.byRef(candidates.map(({txHash,outputIndex})=>({txHash,outputIndex})));
+    return funding.filter(u=>candidates.some(x=>id(x)===id(u.input)&&x.address===u.output.address)
+      &&u.output.amount.length===1&&u.output.amount[0].unit==="lovelace"&&!u.output.plutusData&&!u.output.dataHash);
   }
   async prepare(req:Request){
     const address=walletAddress(req.address);
     check(Array.isArray(req.utxos)&&req.utxos.length>0&&req.utxos.length<=200,"Use a funded Preprod test wallet with at most 200 inputs.");
-    const inputs=req.utxos.map(c=>{check(typeof c==="string","Invalid wallet input.");return toUtxo(c);});
-    const funding=await this.provider.byRef(inputs.map(({txHash,outputIndex})=>({txHash,outputIndex})));
-    const eligible=funding.filter(u=>inputs.some(x=>id(x)===id(u.input)&&x.address===u.output.address)
-      &&u.output.amount.length===1&&u.output.amount[0].unit==="lovelace"&&!u.output.plutusData&&!u.output.dataHash);
+    const eligible=await this.walletInputs(req.utxos);
     check(eligible.length,"No ADA-only wallet inputs found on Preprod. Check the wallet network and funding.");
     const wallet={getChangeAddress:async()=>address,getUtxos:async()=>eligible};
     const provider=this.provider;
-    const {now,events,records,deployment,builder,escrow,live}=await this.ledger();
+    let recoveryTargets:Ref[]|undefined;
+    if(req.action==="refund"){
+      const targets=req.targets??[req.target];
+      check(Array.isArray(targets)&&targets.length>=1&&targets.length<=maxCapacity+2&&new Set(targets).size===targets.length,"Select distinct deposits or reserves from this pledge.");
+      recoveryTargets=targets.map(target=>{
+        const match=typeof target==="string" && /^([0-9a-f]{64})#(0|[1-9]\d{0,4})$/.exec(target);
+        check(match && Number(match[2])<=65535,"Select the unspent deposit or reserve you want to recover.");
+        return {txHash:match[1],outputIndex:Number(match[2])};
+      });
+    }
+    const {now,events,records,deployment,builder,escrow:fixedEscrow,sizedEscrow,bundledEscrow,partyEscrow,legacy,live,treasury,balances:allBalances}=await this.ledger(recoveryTargets);
     const input={provider,network,wallet} as const;
     const buildOpts={payer:wallet};
     const action=req.action;
-    check(action==="setup"||action==="create"||action==="join"||action==="settle"||action==="refund","Unknown action.");
+    check(action==="setup"||action==="create"||action==="join"||action==="settle"||action==="refund"||action==="fundFees"||action==="collectFees","Unknown action.");
     const event:Event={action,address,hash:"",proof:[],created:Date.now()};
     let built:BuiltTx,summary:string,labels:string[]=[];
     const until=now+240000;
@@ -130,70 +225,140 @@ export class Pilot {
       event.deployment=setup.deployment;
       summary="Launch Pledge Settings. This wallet controls the pause key. Settings policy "+settingsRefFor(setup.deployment,0).policyId;
     }else{
-      check(deployment&&escrow,"Launch and confirm Settings first.");
-      const script=scriptFor(deployment);
+      const parent=events.find(e=>e.action==="create" && e.hash===req.parent);
+      const feeAction=action==="fundFees" || action==="collectFees";
+      if(feeAction)check(req.feeContract===undefined || Object.hasOwn(validators,req.feeContract),"Unknown fee balance.");
+      const capacity=(action==="create"?req.terms?.capacity:parent?.terms?.capacity)??defaultCapacity;
+      check(validCapacity(capacity),`Choose between ${minCapacity} and ${maxCapacity} seats per session.`);
+      const contract=feeAction?(req.feeContract??"fixed"):action==="create"?"party":planContract(parent);
+      const escrow={fixed:fixedEscrow,sized:sizedEscrow,bundled:bundledEscrow,party:partyEscrow}[contract];
+      const balances=allBalances.filter(u=>u.output.address===escrow);
+      event.feeContract=contract;
+      check(deployment&&escrow&&treasury&&legacy,"Launch and confirm Settings first.");
+      const paidScript=scriptFor(deployment,100,contract);
+      const balancePending=records.some(e=>e.balanceRef && (e.feeContract??"fixed")===contract && !e.observed && Date.now()-e.created<360000);
       const settings=new ProtocolSettings({...input,deployment});
       const state=action==="refund"?undefined:await settings.fetch();
       check(!state?.state.paused,"Pledge is paused. Expired refunds remain available.");
-      if(action==="create"){
+      if(action==="fundFees" || action==="collectFees"){
+        check(key(address)===deployment.authKeyHash,"Use the wallet that launched Pledge Settings.");
+        const balance=balances[0];
+        const createBalance=output({label:"balance",address:escrow,value:{lovelace:feeFloat},datum:{type:"inline",data:mConStr2([])}});
+        labels=["balance"];
+        if(action==="fundFees"){
+          check(!balance && !balancePending,"A protocol fee balance already exists or is awaiting confirmation.");
+          built=await builder.build([createBalance,guard.pubKey({address}),validity({from:now,until})],buildOpts);
+          summary="Open a reusable protocol fee balance with 2 tADA from the Settings wallet. This float stays at the validator when fees are collected.";
+        }else{
+          check(balance && lovelace(balance)>feeFloat,"No accrued protocol fees to collect.");
+          const earned=lovelace(balance)-feeFloat;
+          built=await builder.build([spend.plutus({utxo:balance,script:paidScript,redeemer:{data:mConStr2([])}}),
+            guard.pubKey({address}),createBalance,validity({from:now,until})],buildOpts);
+          event.consumed=[id(balance.input)];
+          summary="Collect "+ada(earned)+" tADA in protocol fees through wallet change. Keep the 2 tADA float at the validator. Network fee is separate.";
+        }
+      }else if(action==="create"){
         let plan;
         try{plan=createPlan(address,req.terms,now);}catch{throw new UserError("Check the activity, times, deadline and price.");}
         check(plan.price>=5&&plan.closes>now+300000,"Use at least 5 tADA and close more than five minutes from now.");
         const {title,place,category,price,early,late,closes}=plan;
-        event.terms={title,place,category,price,early,late,closes};
+        check(key(address)===deployment.authKeyHash || balances.length || await this.canPayFeeDirectly(treasury,BigInt(capacity)*amount(plan)/100n),
+          "This session’s fee is below Cardano’s output minimum. Open the matching fee balance with the Settings wallet under Network & receipts first.");
+        event.terms={title,place,category,price,early,late,closes,capacity};
+        event.feeBps=pilotFeeBps;
+        const seedBalance=!balances.length && !balancePending && key(address)===deployment.authKeyHash;
+        const sessionFields=[key(address),amount(plan),closes,capacity];
         labels=slots;
         built=await builder.build([...slots.map(label=>output({label,address:escrow,value:{lovelace:reserve},
-          datum:{type:"inline",data:mConStr0([key(address),amount(plan),closes])}})),
+          datum:{type:"inline",data:mConStr0(sessionFields)}})),
+          ...(seedBalance?[output({label:"balance",address:escrow,value:{lovelace:feeFloat},datum:{type:"inline",data:mConStr2([])}})]:[]),
           validity({from:now,until:Math.min(until,closes-2000)})],buildOpts);
-        summary="Lock two 3 tADA session reserves for "+title+". Venue "+address;
+        summary="Lock two 3 tADA reserves for "+title+" ("+capacity+" seats per session). Successful payouts send 1% of deposits to the Settings wallet and return the reserve to the host. Host "+address+(seedBalance?". This first launch also funds the protocol’s reusable 2 tADA balance from the Settings wallet.":"");
       }else{
-        const plan=events.find(e=>e.action==="create"&&e.hash===req.parent);
+        const plan=parent;
         check(plan?.terms,"Select a confirmed activity.");
         const t=plan.terms,price=amount(t);
+        const script=plan.feeBps===100?paidScript:scriptFor(deployment);
+        const planEscrow=plan.feeBps===100?escrow:legacy;
         event.parent=plan.hash;
-        const {available,joinable,seats,rosters}=allocation(plan,events,live);
+        const {available,seats,room,rosters}=allocation(plan,events,live,records.filter(recentlyPending));
         const end=Math.min(until,t.closes-2000);
         if(action!=="refund")check(end>Date.now()+45000,"Too close to the deadline. Refresh for recovery.");
         if(action==="join"){
+          check(plan.feeBps===100,"This earlier pledge is closed to new deposits. Its original recovery deadline still applies.");
           const choices=req.choices;
           check(Array.isArray(choices)&&choices.length>=1&&choices.length<=2&&new Set(choices).size===choices.length
-            &&choices.every(s=>joinable.includes(s)),"A group has filled or closed. Refresh the ledger before joining.");
+            &&choices.every(s=>slots.includes(s)),"A group has filled or closed. Refresh the ledger before joining.");
+          const quantity=req.quantity===undefined?1:req.quantity;
+          const together=req.together===undefined?true:req.together;
+          check(Number.isInteger(quantity) && quantity>=1 && quantity<=capacity,"Choose a whole seat count within the session capacity.");
+          check(typeof together==="boolean","Choose whether your seats must stay together.");
+          check(quantity===1 || contract==="party","This earlier pledge supports one seat per wallet. Create a new pledge for party seats.");
+          checkRoom(choices,quantity,together,room);
           check(!records.some(e=>e.action==="join"&&e.parent===plan.hash&&key(e.address)===key(address)
             &&(e.observed||Date.now()-e.created<360000)),"This address has already joined or has a pending deposit.");
           const chosen=choices.map(s=>plan.proof[slots.indexOf(s)]);
           event.choices=choices;
-          labels=["deposit"];
+          event.quantity=quantity;
+          event.together=together;
+          const perOutput=together?quantity:1;
+          labels=Array.from({length:together?1:quantity},(_,i)=>"deposit"+i);
           built=await builder.build([
             ...chosen.map((r,i)=>referenceInput({label:"session"+i,utxo:live.get(id(r))!})),
-            output({label:"deposit",address:escrow,value:{lovelace:price},
-            datum:{type:"inline",data:mConStr1([key(address),chosen.map(ref),key(plan.address),price,t.closes])}}),
+            ...labels.map(label=>output({label,address:planEscrow,value:{lovelace:price*BigInt(perOutput)},
+            datum:{type:"inline",data:mConStr1([key(address),chosen.map(ref),key(plan.address),price,t.closes])}})),
             validity({from:now,until:end})],buildOpts);
-          summary="Lock "+t.price+" tADA once for "+t.title+". Venue "+plan.address+". Approved outputs "+chosen.map(id).join(", ");
+          summary="Lock "+(t.price*quantity)+" tADA for "+quantity+" seat(s) at "+t.title+(quantity>1?(together?" in one session":" with independent seat assignments"):"")+". Seats required per session: "+capacity+". Host wallet "+plan.address+". Approved outputs "+chosen.map(id).join(", ");
         }else if(action==="settle"){
           const slot=req.slot;
-          check(available.includes(slot)&&rosters[slot].length===4,"This group is no longer complete.");
+          check(available.includes(slot)&&rosters[slot].length>0,"This group is no longer complete.");
           const session=plan.proof[slots.indexOf(slot)];
           event.consumed=[id(session),...rosters[slot]];
-          labels=["payout"];
+          const gross=BigInt(capacity)*price,fee=plan.feeBps===100?gross/100n:0n;
+          const sameWallet=key(plan.address)===deployment.authKeyHash;
+          const direct=fee>0n && !sameWallet && await this.canPayFeeDirectly(treasury,fee);
+          const balance=fee>0n && !sameWallet && !direct?balances[0]:undefined;
+          check(!fee || sameWallet || direct || balance,"The protocol fee balance is awaiting confirmation. Refresh and try again.");
+          const hostTotal=reserve+gross-fee;
+          labels=balance?["payout","balance"]:direct?["payout","fee"]:["payout"];
           built=await builder.build([
             ...event.consumed.map((r,i)=>spend.plutus({label:"input"+i,utxo:live.get(r)!,script,redeemer:{data:mConStr0([ref(session)])}})),
+            ...(balance?[spend.plutus({utxo:balance,script,redeemer:{data:mConStr0([ref(session)])}})]:[]),
             referenceInput({label:"settings",utxo:state!.utxo}),validity({from:now,until:end}),
-            output({label:"payout",address:plan.address,value:{lovelace:reserve+4n*price}})],buildOpts);
-          summary="Pay "+(3+t.price*4)+" tADA to "+plan.address+" for "+t.title+" from "+event.consumed.join(", ");
+            output({label:"payout",address:plan.address,value:{lovelace:hostTotal+(sameWallet?fee:0n)}}),
+            ...(direct?[output({label:"fee",address:treasury,value:{lovelace:fee}})]:[]),
+            ...(balance?[output({label:"balance",address:escrow,value:{lovelace:lovelace(balance)+fee},datum:{type:"inline",data:mConStr2([])}})]:[])],buildOpts);
+          summary=ada(gross-fee)+" tADA to the host from deposits, plus the 3 tADA reserve. Protocol fee "+ada(fee)+" tADA."+
+            (balance?" Credited to the Settings wallet’s fee balance.":direct?" Paid directly to the Settings wallet.":sameWallet && fee?" Host and protocol use the same wallet and receive one combined output.":"")+
+            " Host wallet "+plan.address+". The host arranges the venue separately.";
         }else{
           check(now>=t.closes,"Wait for the Preprod tip to reach the deadline.");
-          const r=req.target;
-          const seat=seats.find(e=>id(e.proof[0])===r);
-          const owner=seat?.address??(plan.proof.some(a=>id(a)===r)?plan.address:undefined);
-          const utxo=live.get(r);
-          check(owner&&utxo,"No unspent deposit or reserve found.");
-          const value=seat?price:reserve;
-          event.consumed=[r];
+          check(recoveryTargets,"Choose an output to recover.");
+          check(recoveryTargets.length===1 || (plan.feeBps===100 && ["bundled","party"].includes(contract)),"This pledge’s original contract requires a separate transaction for each recovery.");
+          const claims=recoveryTargets.map(target=>{
+            const r=id(target),utxo=live.get(r);
+            const seat=seats.find(e=>e.ref===r);
+            const owner=seat?.address??(plan.proof.some(a=>id(a)===r)?plan.address:undefined);
+            check(owner&&utxo&&utxo.output.address===planEscrow,"A selected deposit or reserve is no longer available for this pledge. Refresh availability.");
+            return {utxo,owner,value:seat?price*BigInt(seat.quantity):reserve,kind:seat?"deposit":"reserve"};
+          });
+          const owner=claims[0].owner;
+          check(claims.every(c=>key(c.owner)===key(owner)),"Only funds belonging to the same payment key can be recovered together.");
+          const value=claims.reduce((sum,c)=>sum+c.value,0n);
+          event.consumed=recoveryTargets.map(id);
           labels=["return"];
-          built=await builder.build([spend.plutus({utxo,script,redeemer:{data:mConStr1([])}}),
-            guard.pubKey({address:owner}),validity({from:t.closes,until}),
-            output({label:"return",address:owner,value:{lovelace:value}})],buildOpts);
-          summary="Return "+Number(value)/1e6+" tADA to original owner "+owner+". Requires the owner’s signature.";
+          const reserved=req.collateralUtxos??[];
+          check(Array.isArray(reserved)&&reserved.length<=3,"The wallet returned an unexpected collateral selection.");
+          const separate=reserved.length?await this.walletInputs(reserved):[];
+          check(!reserved.length||separate.length===reserved.length,"The wallet’s reserved collateral is unavailable on Preprod. Refresh the wallet and try again.");
+          const collateralRefs=new Set(separate.map(u=>id(u.input)));
+          const feeInputs=eligible.filter(u=>!collateralRefs.has(id(u.input)));
+          check(feeInputs.length,"The wallet needs a fee input in addition to its reserved collateral.");
+          built=await builder.build([...claims.map(c=>spend.plutus({utxo:c.utxo,script,redeemer:{data:mConStr1([])}})),
+            ...separate.map(utxo=>collateral({utxo})),
+            guard.pubKey({address:owner}),validity({from:now,until}),
+            output({label:"return",address:owner,value:{lovelace:value}})],{payer:{...wallet,getUtxos:async()=>feeInputs}});
+          summary="Return "+Number(value)/1e6+" tADA to original owner "+owner+". Includes "+claims.map(c=>Number(c.value)/1e6+" tADA "+c.kind).join(" + ")+". No protocol fee.";
         }
         summary+=" Deadline "+new Date(t.closes).toISOString();
       }
@@ -203,6 +368,10 @@ export class Pilot {
       built.outputs.filter(o=>o.address===settingsRefFor(event.deployment!,0).address);
     check(outputs.length>0&&outputs.every(Boolean),"Missing required transaction output.");
     event.proof=outputs.map(o=>({txHash:event.hash,outputIndex:o!.outputIndex}));
+    const balanceOutput=built.outputs.find(o=>o.label==="balance");
+    if(balanceOutput){
+      event.balanceRef={txHash:event.hash,outputIndex:balanceOutput.outputIndex};
+    }
     const ticket=randomUUID();
     for(const [k,d] of this.drafts)if(d.ttl<Date.now())this.drafts.delete(k);
     check(this.drafts.size<32,"Too many open reviews. Wait two minutes.");
@@ -227,10 +396,20 @@ export class Pilot {
         (event.action==="join"&&e.action==="join"&&e.parent===event.parent&&key(e.address)===key(event.address)
           &&(e.observed||Date.now()-e.created<360000))),"Already submitted. Check the receipt.");
       if(event.action==="join"){
-        const {events,live}=await this.ledger();
+        const {events,records:latest,live,now}=await this.ledger();
         const plan=events.find(e=>e.hash===event.parent);
-        check(plan && event.choices!.every(s=>allocation(plan,events,live).joinable.includes(s)),
-          "A selected time has filled or closed. No transaction sent.");
+        check(plan?.terms && plan.terms.closes>now,"Pledging has closed.");
+        const {room}=allocation(plan,events,live,latest.filter(recentlyPending));
+        checkRoom(event.choices!,event.quantity??1,event.together??true,room);
+      }
+      if(event.action==="refund"){
+        const claimed=new Set(event.consumed);
+        check(!records.some(e=>e.action==="refund" && e.parent===event.parent &&
+          (e.observed || Date.now()-e.created<360000) && e.consumed?.some(r=>claimed.has(r))),
+          "A recovery for these funds is already recorded. Check its receipt and refresh availability.");
+        const inputs=built.inputs.filter(i=>claimed.has(id(i)));
+        const live=await this.provider.byRef(inputs.map(({txHash,outputIndex})=>({txHash,outputIndex})));
+        check(live.length===claimed.size,"A selected deposit or reserve has already been spent. Refresh availability before reviewing again.");
       }
       // Save public references before attempting delivery. Never retry ambiguous submissions.
       this.save(event);

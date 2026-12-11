@@ -1,10 +1,12 @@
 # Pledge Protocol
 
-**One deposit can cover several acceptable plans. Only one can settle.**
+**Pick what works. Pledge once.** Share an invite with friends and back the options you’d attend with a single deposit. Cardano’s eUTXO model lets that deposit pay for one place in a group you chose.
 
-A group wants to book two four-person sessions. Three people can make only the early session, three can make only the late one, and two can attend either. Pledge aims to fill both sessions using eight deposits. Each flexible participant pays once.
+Hosts choose 2–12 seats per session. For example, a group wants to book two four-person sessions. Three people can make only the early session, three can make only the late one, and two can attend either. Pledge aims to fill both sessions using eight deposits. Each flexible participant pays once.
 
 **Team** — DRMZ · Rodrigo Gomez ([@rodg-drmz](https://github.com/rodg-drmz))
+
+The Preprod landing page uses the React Bits Pro Arclight light field in licensed builds. Extract the Arclight project into `off-chain/.private/` so it contains `arclight/components/light-field.tsx`, then run `npm run build --prefix off-chain`. The template source and compiled bundle are git-ignored. A public checkout uses a static violet background and the same live pledge window.
 
 ## Cardano Preprod pilot
 
@@ -16,35 +18,44 @@ From the repository root run
 ./pledge web
 ```
 
-Open [Pledge Preprod](http://127.0.0.1:4173/preprod.html) in the browser with your wallet extension. Restart after changing the key. The home page opens the same wallet-enabled marketplace. Activity templates start a new pledge. Published pledges and deposits come from the Preprod coordinator. The Preprod page disables transaction builds if the key or blueprint is missing or a devnet is configured. The launcher rebuilds the validator when Aiken and just are installed.
+Open [Pledge Preprod](http://127.0.0.1:4173/preprod.html) in the browser with your wallet extension. Leave this terminal running. The launcher reloads the coordinator on the same port after a successful build. Restart the launcher after changing the key. The home page opens the same wallet-enabled marketplace. Activity templates start a new pledge. Published pledges and deposits come from the Preprod coordinator. The Preprod page disables transaction builds if the key or blueprint is missing or a devnet is configured. The launcher rebuilds the validator when Aiken and just are installed.
 
 1. Connect a CIP-30 wallet set to Preprod. The wallet supplies its change address and unspent outputs to the loopback server for transaction building. The server checks the inputs against Preprod through Demeter before prompting for signatures.
-2. Review and sign the Settings launch once. This wallet owns pause authority. Wait for the Settings output to appear. The page shows its policy and the Pledge escrow address.
-3. Host Pickleball Doubles with a 5 tADA seat price and a closing time at least five minutes away. The host locks two reserves of 3 tADA each. Activity details stay on the coordinator. Share the two output references and venue address for participants to verify.
-4. Use separate funded test accounts on the same coordinator. Select either time or both and review one deposit. Check the wallet's transaction details, fees and collateral before signing. For a full test, use three early, three late and two flexible deposits. Only ledger observations count toward a proposed group.
-5. Review a full group and settle it. The venue receives 23 tADA for four 5 tADA seats and one 3 tADA reserve. The second group settles separately. Leave another activity unmatched and recover each unspent output after its deadline with the original owner's wallet. Fees are separate.
+2. Review and sign the Settings launch once. This wallet owns pause authority and receives the 1% protocol fee. Wait for the Settings output to appear. The page shows its policy and the Pledge escrow address.
+3. Host Pickleball Doubles with a 5 tADA seat price and a closing time at least five minutes away. The host locks two reserves of 3 tADA each. The first pledge published by the Settings wallet also seeds a reusable 2 tADA fee balance. That wallet can fund the balance separately under Network & receipts. Activity details stay on the coordinator. Share the two output references and venue address for participants to verify.
+4. Choose a seat count and an early, late or flexible time. Keep our seats together locks the whole party in one deposit. Turning it off funds a separate deposit per seat in the same transaction. Check the wallet's transaction details, fees and collateral before signing. For a full test, use three early, three late and two flexible deposits. Only ledger observations count toward a proposed group.
+5. Review a full group and settle it. Four 5 tADA seats earn the host 19.80 tADA and the protocol 0.20 tADA. The full 3 tADA reserve takes the host’s return to 22.80 tADA. The second group settles separately. Leave another activity unmatched and open it with the original owner’s wallet after the deadline. New pledges return that owner’s unused deposits and session reserves together in one transaction. Earlier contracts require separate claims. Fees are separate.
 6. Inspect the receipts. The server records the calculated hash before delivery. An unverified receipt can mean delayed inclusion, a failed submission, or an output spent before observation. Check the explorer before retrying. A Settings attempt blocks a duplicate launch. If definitively rejected, archive that unconfirmed launch record outside the registry with the server stopped before trying again.
 
 **Pilot limitations.** No public deployment has been verified. This is a local coordinator for test funds. Back up the ignored `off-chain/.preprod/` directory and keep the same compiled validator version for recovery. It contains public transaction references, metadata and addresses, never wallet keys or signed transactions. A fresh checkout has a separate registry. This version tracks submissions through that coordinator only. The ledger determines whether a tracked output is still unspent. Observation is not finality and the page does not reconstruct historical spends or independently verify that an activity took place. Browser wallets with more than 200 inputs or no suitable ADA-only inputs need a smaller test account.
 
-## Try the booking demo
+## Check the DRMZ Preprod pilot
 
-With Node 22 and npm installed, run `./pledge web` from the repository root and open [the shared booking demo](http://127.0.0.1:4173/demo.html). Use separate browser profiles on the same machine to try a shared booking. A session cookie represents one participant. Restarting the server clears the in-memory plans. Bookmarks stay in browser storage.
+The [local protection page](http://127.0.0.1:4173/pledge/protection) explains party deposits, settlement, the 1% fee, recovery and the host’s responsibility for reservations. It derives the addresses from the coordinator’s observed Settings launch and this build’s compiled validators. The page labels earlier contracts and their receipts separately.
 
-Choose [Solo walkthrough](http://127.0.0.1:4173/walkthrough) in the footer to simulate a deadline or add demo guests privately. To generate a portable offline copy run `npm ci --prefix off-chain && npm run preview --prefix off-chain` and open `off-chain/dist/Pledge.html`. This build uses esbuild to bundle the same matcher, booking logic and interface. Reload to reset it.
+| Reference | Cardanoscan Preprod |
+| --- | --- |
+| Current party-seat contract address | [addr_test1wph68f72fskevh9mtje27vuyskx2ufkcrqw6uu6xwpnd4aqej0754](https://preprod.cardanoscan.io/address/addr_test1wph68f72fskevh9mtje27vuyskx2ufkcrqw6uu6xwpnd4aqej0754) |
+| Settings token policy | [daac5fb8bad6a51804b39f67bd47cd1c0b1bd1d23b5967dbd65a90d4](https://preprod.cardanoscan.io/tokenPolicy/daac5fb8bad6a51804b39f67bd47cd1c0b1bd1d23b5967dbd65a90d4) |
+| Settings address | [addr_test1wrd2chachtt22xqykw0k0028e5wqkx736ga4je7m6edfp4qm0gr5x](https://preprod.cardanoscan.io/address/addr_test1wrd2chachtt22xqykw0k0028e5wqkx736ga4je7m6edfp4qm0gr5x) |
 
-1. Open Pickleball Doubles. Three people chose each time and one can play either time.
-2. Select both times and join once. Check your tentative assignment. Review each group and confirm them separately.
-3. Join Sunset Sailing and use **Simulate closing time** in the standalone preview. Reclaim the unused deposit from **My pledges**.
-4. Create a pledge with two times. The standalone preview lets you add seven demo guests before joining.
+Recorded public transactions include the [Settings launch](https://preprod.cardanoscan.io/transaction/6c063a558fca58d1c410b085b006fc17bfa7db0690644fa88d2e1be908f1686e) and the earlier Sunset Sailing pilot’s [session creation](https://preprod.cardanoscan.io/transaction/c09aa96d41d37dba4dacf6e354662e005295b42a77ab763440fb2ffa97e0b81b), [20 tADA deposit](https://preprod.cardanoscan.io/transaction/1c40ed8a51458da8446be198a42c34fd0a5b11c45ccda342f97f9488d2071ed8) and [recovery of that deposit](https://preprod.cardanoscan.io/transaction/7d87bbc69e905bab72af69e917d4d8a65d314f4b17a0418604b62bf43ea5c9f1). New party-seat invites have their own receipts.
 
-The San Diego activities are fictional. Payments, reserves, settlement and recovery in these examples are simulated. Use the separate Preprod page for wallet transactions.
+## Try three simulations
+
+Open [the examples in How it Works](http://127.0.0.1:4173/preprod.html#examples). Sunset Sailing shows how a flexible deposit can fill either group once. Pickleball Doubles lets you fill a session, submit its payout, and simulate the host sharing a court reservation. A live payout sends the deposits to the host, less the 1% protocol fee, and returns the session reserve. The venue and host arrange the reservation separately. Pottery Workshop lets you advance to the deadline and claim a seat deposit. Each example runs in the browser with simulated funds.
+
+## Share a Preprod invite
+
+An activity has a stable route at `/pledge/invite/<creation-transaction-hash>`. The server renders the activity’s title, place, times, seat price, and cover for messaging apps and social previews. The guest sees current availability after the coordinator reads Preprod. A wallet is required to fund a seat. Localhost invite links work on the host’s machine.
+
+For a standalone Preprod pilot on Railway, give Pledge its own service, generated HTTPS domain and persistent volume. The domain root opens the app at `/pledge/`. Deploy the repository-root Dockerfile on Railway’s Linux x86_64 builder. It builds the validator blueprint with the pinned Aiken compiler, builds the application and starts `node dist/web.js` from `off-chain/`. Mount a persistent volume at `/data`. Set `PLEDGE_PUBLIC_ORIGIN` to the generated HTTPS origin, `PLEDGE_BIND_ADDRESS=0.0.0.0`, and `PLEDGE_DATA_DIR` to the pilot’s registry directory on the mounted volume. Configure the Demeter Ogmios key as a server-side variable. Seed the volume with the confirmed pilot registry to keep existing invites available, then run one coordinator for that registry. Prepared wallet transactions stay in memory until signed or expired. A restart may require a fresh review. A DRMZ page can link to this site at any time. To move to a custom domain, attach it to the Railway service and set the public origin to match. The local launcher stays on loopback.
 
 ## Status
 
-Development build targeting Cardano Preprod. The [off-chain matcher](off-chain/src/match.ts) assigns eligible deposits to complete four-person sessions. It proposes a plan without moving funds. [Tests](off-chain/src/match.test.ts) exercise 729 combinations of availability, including cases where only one session can fill. The [Pledge validator](on-chain/validators/pledge.ak) checks four distinct deposits against one session and requires an exact payment to the venue. ContractsLibrary Settings can pause settlement. After expiry, owners can reclaim deposits even during a pause. The Preprod interface uses MeshJS and a server-side Demeter Ogmios adapter. Live deployment and end-to-end verification are pending.
+Development build targeting Cardano Preprod. The [off-chain matcher](off-chain/src/match.ts) assigns eligible deposits to groups of the published size. It proposes a plan without moving funds. [Tests](off-chain/src/match.test.ts) exercise 729 combinations of availability, including cases where only one session can fill. New pledges share the [party-seat validator](on-chain/validators/pledge_sized.ak). It enforces the published capacity, deposit terms, host payout and 1% fee, and returns an owner’s expired outputs together. Earlier fee contracts retain their original script addresses and working balances. Each fee contract uses a 2 tADA working balance for small fees. The [original validator](on-chain/validators/pledge.ak) remains available to recover earlier deposits on their original terms. ContractsLibrary Settings can pause settlement. After expiry, owners can reclaim deposits even during a pause. The Preprod interface uses MeshJS and a server-side Demeter Ogmios adapter. Live deployment and end-to-end verification are pending.
 
-The [Yaci test](off-chain/src/contract.integration.test.ts) uses one disposable wallet to fund five flexible seats across two session choices. It settles four seats for 23 test ADA including the 3 ADA reserve, pauses Settings and recovers the fifth seat for 5 test ADA. This fixture checks distinct deposits. It does not establish independent human identities. The original gift-card CLI remains a scaffold example.
+The legacy [Yaci test](off-chain/src/contract.integration.test.ts) uses one disposable wallet to fund five flexible seats across two session choices. It settles four seats for 23 test ADA including the 3 ADA reserve, pauses Settings and recovers the fifth seat for 5 test ADA. This fixture checks distinct deposits. It does not establish independent human identities. The original gift-card CLI remains a scaffold example.
 
 [Build and submission checklist](SUBMISSION.md) · [Protocol design](spec/pledge.md) · [Generated example](spec/scaffold.md)
 

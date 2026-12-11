@@ -1,6 +1,6 @@
 # Pledge v0 design
 
-Start with two sessions, each requiring exactly four seats, and a fixed price in test ADA. Offer one session or both at commitment time. One funded output represents one seat request. The interface distinguishes flexible interest from a confirmed booking.
+The host publishes two session options with the same seat count and price in test ADA. The host selects 2–12 seats per session before funding the reserves. Four is the default. Offer one session or both at commitment time. A funded output represents one seat or a party that must attend together. The interface distinguishes flexible interest from a confirmed booking.
 
 ## Settlement
 
@@ -16,7 +16,7 @@ Three early-only, three late-only and two flexible deposits fill eight seats. Wi
 
 Preprod deployment must establish how to handle provider failures and conflicting spends. A ledger booking alone cannot verify that the venue actually delivered a service.
 
-## On-chain contract for the first Preprod version
+## Original Preprod contract
 
 The spending script is parameterized by the deployment's Settings policy and asset name. Session and deposit outputs at this script carry inline data. Session identity is its original transaction hash and output index. Before signing, the participant must verify the organizer's published reference, payee, price and deadline. Anyone can create a lookalike output but its reference will differ. There is no Pledge minting policy.
 
@@ -27,8 +27,36 @@ The spending script is parameterized by the deployment's Settings policy and ass
 
 Clients must construct well-formed inline data. Sending funds to the script with undecodable data can lock them. Neither a venue's performance nor the matching engine's optimality is verified by this script.
 
+## Current Preprod settlement and relaunch
+
+Earlier four-seat fee pledges use `pledge_fee.paid_commitment`, parameterized with the Settings policy, asset name and the original Settings wallet’s payment key. For each settled group of four, the validator requires a protocol fee of `floor(4 × price / 100)` lovelace. The host receives the remaining deposits and the full session reserve. Network fees come from separate inputs. For four seats at 20 tADA, the host receives 79.20 tADA plus its 3 tADA reserve, and the protocol earns 0.80 tADA.
+
+When the host and treasury share a payment key, one output carries both shares. A separate treasury can receive an exact fee output when it meets the ledger minimum. For smaller payments, settlement can spend a treasury fee balance and recreate it with exactly the fee added. The Settings wallet supplies the initial 2 tADA and can collect accrued fees while retaining that working balance.
+
+Earlier fee pledges of other sizes use `pledge_sized.sized_commitment`. The session datum records the immutable capacity as a fourth field. The session input checks exactly that many distinct compatible spending inputs, the Settings reference, validity, and the host and treasury shares based on the full roster. Companion inputs verify the same script credential and the session input's settlement redeemer. The ledger enforces unique spending references. Each fee contract retains its own working balance for small payments. A funded four-seat pledge continues to use its original validator, including the previous zero-fee pilot.
+
+The progress display marks an unassigned flexible deposit in each open session it could attend. Only the matcher's disjoint full rosters enable payout. Once the matcher assigns a deposit to a complete group, its seat stops contributing to the other row.
+
+Earlier pledges keep the script and deadline chosen when they were funded. The coordinator closes the original zero-fee pilot to new joins and retains their receipts and owner-signed recovery actions. Relaunch opens a new draft with fresh dates. Its reserves and deposits require fresh funding. Each expired, unspent seat or reserve can be recovered independently for its full value.
+
+## Earlier pledges with bundled recovery
+
+The earlier bundled-recovery version uses `pledge_sized.bundled_commitment` for every supported size. Its pledges share a fee balance. Settlement and treasury collection use the sized contract’s existing rules. An expired recovery can consume the connected owner’s remaining seat deposit and either or both session reserves for the selected pledge. Every script input must use this validator and the refund action, belong to the same payment key, and be past its own deadline. The owner must sign and receive the exact sum of all those input values in one output. A fee balance cannot participate. No protocol fee applies. Network fees come from wallet funds.
+
+The review lists the selected amounts before signing. The refund receipt records every consumed reference. If an item has already been spent, the coordinator requires a fresh review. Already-funded plans retain their original script hashes and single-output refund rules.
+
+## Party seats
+
+New sessions use `pledge_sized.party_commitment`. A wallet approves one join per activity and chooses from one seat up to the published session capacity. The default keeps a party together. A single ADA-only deposit output holds the seat price multiplied by the number of seats. Its datum commits to the unit price, owner, payee, deadline and approved session references. At settlement the validator counts whole seats from each input’s locked value, requires the exact session capacity and verifies the usual host payout and 1% fee. Consuming that indivisible output assigns the entire party to just one approved session.
+
+Guests can explicitly allow separate assignments. The same signed join then creates one independently spendable output per seat. The coordinator tracks each output through confirmation, settlement and recovery. It checks whether the whole request can fit alongside confirmed and recently submitted deposits before preparing and again before submitting. Matching searches disjoint assignments, prioritizing the most complete rosters, then the most guests who still fit across both sessions. Equally good choices favor the early session. No roster can count part of a shared deposit.
+
+After expiry the paying wallet can reclaim all of its remaining deposit outputs and host reserves for that pledge together. The first script input verifies every refund input, deadline, signer and the exact aggregate return. Each companion requires the same validator and refund redeemer on that first input. Earlier invites continue using their published validator, fee account, one-seat join and recovery rules.
+
 ## Preprod pilot client
 
 The loopback coordinator uses the Demeter Ogmios 6 Preprod port for tip, ledger parameters, Plutus costs, unspent outputs and transaction delivery. A CIP-30 wallet supplies candidate inputs and signs the reviewed body. The client checks the wallet network ID, then the server resolves input references and addresses against Preprod. All app-created sessions and deposits in one activity share its deadline. The client requires at least 5 test ADA per seat. The host funds two 3 test ADA reserves. Settings comes from the locally recorded launch and is checked for new sessions, joins and settlements. Expired returns bypass Settings.
 
 The server stores public output references before attempting submission and accepts only witnesses for its own short-lived drafts. It never automatically resubmits. A reference commits to the transaction body that specified the output. Only observed session and deposit references still present at the derived Pledge address enter matching. Conflicting spends invalidate stale proposals. Each settlement is independently reviewed and signed. Missing local records, external deposits and historical spends require separate reconciliation. The local booking list is not a public chain index.
+
+For an expired recovery the coordinator looks up each requested output by transaction hash and index, verifies its pledge and script address, and uses the current Preprod tip as the start of the spending interval. A separate wallet input pays the network fee so the owner receives the full locked amount. If the builder needs collateral that the wallet holds separately, the client can request that selection for collateral and prepare another unsigned review.
