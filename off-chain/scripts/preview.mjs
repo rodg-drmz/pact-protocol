@@ -21,7 +21,7 @@ const js=await build({stdin:{contents:`
   }
   ${read("app.js").replace('"./art.js"','"./web/art.js"')}
 `,resolveDir:process.cwd()},bundle:true,write:false,format:"esm",target:"es2022"});
-writeFileSync("dist/PACT.html",read("index.html")
+writeFileSync("dist/PACT.html",read("demo.html")
   .replace('<link rel="stylesheet" href="style.css">',()=>"<style>"+read("style.css")+"</style>")
   .replace('<script type="module" src="app.js"></script>',()=>'<script type="module">'+js.outputFiles[0].text+'</script>'));
 

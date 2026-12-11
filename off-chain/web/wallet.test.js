@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from "vitest"
 import {readFileSync} from "node:fs"
-import {connectTestWallet, verifyAccount, discoverWallets} from "./wallet.js"
+import {connectTestWallet, verifyAccount, discoverWallets, walletProviders, cardanoAddressToBech32} from "./wallet.js"
 
 describe("Separate demo and wallet actions", () => {
   it("discovers only named extensions and waits for a user choice", () => {
@@ -8,6 +8,18 @@ describe("Separate demo and wallet actions", () => {
     expect(discoverWallets(undefined)).toEqual([])
     expect(discoverWallets({wallet, version:1, invalid:{}})).toEqual([wallet])
     expect(wallet.enable).not.toHaveBeenCalled()
+  })
+  it("shows the DRMZ catalog and deduplicates an installed Eternl alias", () => {
+    const wallet={name:"ccvault", enable:vi.fn()}
+    const extra={name:"Another wallet", enable:vi.fn()}
+    const providers=walletProviders({ccvault:wallet, eternl:wallet, other:extra})
+    expect(providers.map(p=>p.name)).toEqual(["Vespr","Lace","Eternl","GameChanger","Another wallet"])
+    expect(providers.filter(p=>p.wallet).map(p=>p.wallet)).toEqual([wallet,extra])
+    expect(walletProviders(undefined).every(p=>!p.wallet && p.url.startsWith("https://"))).toBe(true)
+    expect(wallet.enable).not.toHaveBeenCalled()
+  })
+  it("displays and copies a checksummed testnet payment address", () => {
+    expect(cardanoAddressToBech32("60"+"aa".repeat(28))).toBe("addr_test1vz42424242424242424242424242424242424242424242s7p3w6y")
   })
   it.each([1,9])("rejects network %i before asking for addresses or signatures",async network=>{
     const session={getNetworkId:async()=>network,getChangeAddress:vi.fn(),signTx:vi.fn()}

@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#100c1d">
-<title>PACT · Group bookings</title>
+<title>PACT · Cardano Preprod</title>
 <link rel="stylesheet" href="style.css">
-<script type="module" src="app.js"></script>
+<link rel="stylesheet" href="preprod.css">
+<script type="module" src="preprod.js"></script>
 </head>
 <body>
 <header><div class="wrap bar">
@@ -16,17 +17,17 @@
 <path stroke="#dbbbff" d="M15 30V18a10 10 0 0 1 20 0v1a10 10 0 0 1-10 10H15"/>
 <path stroke="#9260ff" d="M25 21q0 7-6 10"/></svg>PACT</a>
 <nav><a href="#discover">Discover</a><a href="#mine">My pacts</a><a href="#saved">Saved</a></nav>
-<button class="quiet demo" data-do="help"><i></i>Demo mode</button>
-<button class="primary" data-do="create"><span data-icon="plus"></span>Create pact</button>
+<button class="wallet-launch" id="account" data-action="wallet" aria-haspopup="dialog"><span class="account-label">Connect wallet</span><span class="account-address"></span></button>
+<button class="primary" data-action="create"><span data-icon="plus"></span>Create pact</button>
 </div></header>
 <main class="wrap">
-<div id="mode"><span>Simulation only · No ADA moves and no venue is booked.</span></div>
+<div id="mode"><span>Cardano Preprod · Test ADA</span><button data-action="network">Network &amp; receipts</button></div>
 <section id="hero">
 <div id="sky"></div>
 <div class="intro"><div class="eyebrow"><span data-icon="pin"></span> San Diego, CA</div>
 <h1>Make plans <em>that stick.</em></h1>
-<p>Pick the times that work for you. Try one simulated deposit.<br>When four people match, your group can book.</p>
-<button class="quiet learn" data-do="help">How it works <span data-icon="arrow"></span></button></div>
+<p>Pick the times that work for you. Commit one deposit in test ADA.<br>When four people match, your group can book.</p>
+<button class="quiet learn" data-action="help">How it works <span data-icon="arrow"></span></button></div>
 </section>
 <section aria-labelledby="heading">
 <div class="toolbar"><h2 id="heading">Explore pacts</h2>
@@ -34,8 +35,63 @@
 <div class="filters"><div id="chips"></div><label class="sort"><span data-icon="sort"></span><select aria-label="Sort pacts"><option value="soon">Soonest</option><option value="price">Lowest deposit</option><option value="full">Most joined</option></select></label></div>
 <div class="grid" id="results" aria-live="polite">Loading pacts…</div>
 </section>
-<footer>PACT by DRMZ <span>Local demo · No funds move</span></footer>
+<footer>PACT by DRMZ <a href="/walkthrough">Solo walkthrough →</a></footer>
 </main>
-<dialog aria-labelledby="title"></dialog>
-<div id="toast" role="status"></div>
+<dialog id="detail" aria-labelledby="detail-title"></dialog>
+<dialog id="wallet" aria-labelledby="wallet-title">
+<button class="close" data-action="cancel" aria-label="Close" data-icon="close"></button>
+<div class="content"><h2 id="wallet-title">Connect wallet</h2>
+<p id="wallet-hint">Choose a Cardano wallet set to Preprod.</p>
+<template id="wallet-marks">
+<svg data-mark="vespr" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#111827"/>
+  <path d="M44 20C34 34 30 44 20 44c10-4 14-14 24-24z" fill="#22D3EE"/>
+  <path d="M20 20c10 10 14 20 24 24C34 34 30 24 20 20z" fill="#A855F7"/>
+</svg>
+<svg data-mark="lace" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#EF4444"/>
+  <path d="M18 32c0-7.7 6.3-14 14-14s14 6.3 14 14-6.3 14-14 14" stroke="white" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="5" fill="white"/>
+</svg>
+<svg data-mark="eternl" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#6D28D9"/>
+  <rect x="18" y="18" width="28" height="28" rx="6" fill="white"/>
+</svg>
+<svg data-mark="gamechanger" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#059669"/>
+  <rect x="16" y="24" width="32" height="20" rx="8" fill="white"/>
+  <circle cx="24" cy="34" r="3" fill="#059669"/>
+  <circle cx="40" cy="30" r="2.5" fill="#059669"/>
+  <circle cx="44" cy="36" r="2.5" fill="#059669"/>
+  <circle cx="36" cy="38" r="2.5" fill="#059669"/>
+</svg>
+</template>
+<div id="wallets"></div><p class="wallet-error" role="alert"></p></div>
+</dialog>
+<dialog id="network" aria-labelledby="network-title"><button class="close" data-action="cancel" aria-label="Close" data-icon="close"></button>
+<div class="content"><h2 id="network-title">Cardano Preprod</h2>
+<p id="network-state">Checking Demeter…</p><div id="settings"></div>
+<h4>Transaction receipts</h4><div id="history"></div>
+<button class="quiet" data-action="refresh">Refresh ledger</button></div></dialog>
+<p id="status" role="status"></p>
+<dialog id="create" aria-labelledby="create-title"><div class="content">
+<h2 id="create-title">Create a pact</h2><p>Offer two times, with four seats each.</p>
+<form>
+<label>Activity<input required maxlength="64" name="title" placeholder="Pickleball Doubles"></label>
+<label>Location<input required maxlength="64" name="place" placeholder="Balboa Park"></label>
+<label>Category<select name="category"><option>Sports</option><option>Outdoors</option><option>Art</option><option>Music</option><option>Food</option><option>Learning</option></select></label>
+<label>Deposit per seat in tADA<input type="number" min="5" max="1000" value="5" required name="price"></label>
+<label>First session · local time<input name="early" type="datetime-local" required></label>
+<label>Second session<input name="late" type="datetime-local" required></label>
+<label>Close bookings<input name="closes" type="datetime-local" required></label>
+<p>Lock 6 tADA in two reserves. The connected wallet receives payments. Keep it available for recovery.</p>
+<button class="primary">Review reserves</button>
+<button type="button" class="secondary" data-action="cancel">Cancel</button>
+</form></div></dialog>
+<dialog id="review" aria-labelledby="review-title"><div class="content">
+<h2 id="review-title">Review on Preprod</h2><div id="summary"></div>
+<p>Compare the recipients, amounts and fees in your extension. A deposit may remain locked until the deadline. Recovery requires a separate transaction and fee.</p>
+<button class="primary" data-action="sign">Sign in wallet and submit</button>
+<button class="secondary" data-action="cancel">Cancel</button>
+</div></dialog>
 </body></html>

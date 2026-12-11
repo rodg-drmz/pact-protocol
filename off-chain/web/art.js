@@ -99,3 +99,23 @@ export function scene(kind,id){
     (kind==="Sports"?court():kind==="Art"?pottery():kind==="Outdoors"?sailing():other(kind,"bg"))
       .replace(/id="/g,'id="i'+id).replace(/url\(#/g,'url(#i'+id)+'</svg>'
 }
+
+const icons = {
+  pin:"M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+  plus:"M12 4v16M4 12h16", arrow:"M4 12h16m-6-6 6 6-6 6",
+  search:"M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0M16 16l5 5",
+  sort:"M7 21V3L3 7m14-4v18l4-4M7 3l4 4m6 14-4-4",
+  bookmark:"M5 4q0-1 1-1h12q1 0 1 1v17l-7-5-7 5Z",
+  calendar:"M6 5h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V8q0-3 3-3M3 10h18M8 3v4m8-4v4",
+  group:"M15 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 20a8 7 0 0 1 16 0M17 4q7 4 0 8m2 2q3 1 3 5",
+  close:"M5 5l14 14M5 19 19 5",
+  All:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  Sports:"M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12Q12 12 12 2m0 20q0-10 10-10",
+  Outdoors:"M2 20l8-16 8 16H2m11-10 3-4 7 14h-5M7 10l3 2 3-2",
+  Art:"M12 2a10 10 0 1 0 0 20c4 0-2-7 4-7 9 0 7-13-4-13M6 12h1m1-5h1m4-1h1m2 4h1",
+  Music:"M9 17V5l12-2v12M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0m12-2a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0",
+  Food:"M3 3v6q4 5 8 0V3M7 3v18M20 21V3q-5 3-5 11h5",
+  Learning:"M2 9l10-5 10 5-10 5ZM6 11v6q6 5 12 0v-6m4-2v7"
+}
+export const icon = k => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[k]}"/></svg>`
+export const categories=Object.keys(icons).slice(-7)

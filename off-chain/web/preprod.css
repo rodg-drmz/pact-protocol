@@ -1,26 +1,41 @@
-.wrap{max-width:960px}
-.bar a:last-child{margin-left:auto;font-size:14px}
-b,a:not(.logo),summary{color:var(--accent)}
-main{overflow-wrap:anywhere}
-.intro{margin:28px 0;background:radial-gradient(ellipse at right top,#7544b5,transparent 60%),linear-gradient(110deg,#29164f,#422570);border-radius:22px}
-.intro p{max-width:590px}
-#connection,.row,#wallets{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
-#connection,#setup,.plan,#network{padding:22px;border-radius:18px;background:var(--panel);border:1px solid var(--line);margin:18px 0}
-#network{background:transparent}
-#status{padding:12px 0;color:#d7c4ff}
-#workspace h2{margin-top:14px}
-#workspace p,#connection p,#setup p,details{margin:10px 0;color:var(--muted)}
-#workspace button,#wallets button{width:auto;margin:6px 0}
-#workspace .primary{width:100%}
-.slot{display:flex;align-items:center;gap:12px;padding:15px;border:1px solid var(--line);border-radius:12px;margin:10px 0}
-.slot input{accent-color:var(--purple);width:19px;height:19px;flex-shrink:0}
-.slot span{flex:1}
-#history>div{padding:15px 0;border-bottom:1px solid var(--line)}
-#history a,code{font:13px/1.55 ui-monospace,monospace}
-#history a{display:block;margin-top:6px}
-summary{cursor:pointer}
-button:disabled{opacity:.45}
-dialog form label{display:grid;gap:5px;margin:12px 0}
-dialog form input,dialog form select{width:100%}
-dialog{overflow-wrap:anywhere}
-@media(max-width:720px){.bar{padding:16px 0}.intro{padding:24px 20px}.bar a:last-child{font-size:12px}.slot{align-items:flex-start;flex-wrap:wrap}#wallets{justify-content:start}}
+.wallet-launch{margin-left:auto;padding:9px 15px;border:1px solid #664888;border-radius:12px;background:#241a34;color:#e8d7ff;font-size:14px}
+.wallet-launch:hover{background:#372348;border-color:#ac83df}
+.wallet-launch.connected:before{content:"";width:7px;height:7px;border-radius:100%;background:#8be5b5}
+.info strong small{color:inherit;font-size:.72em}
+.foot>svg:last-child{margin-left:auto}
+#status:empty{display:none}
+#status{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:2;max-width:94vw;width:max-content;padding:10px 18px;background:#eee3ff;color:#281b3a;border-radius:12px;box-shadow:0 6px 25px #100b1c55}
+body:has(dialog[open]) #status{display:none}
+.content .notice{margin:14px 0 0;padding:10px 14px;border-radius:10px;background:#312140;color:#eedfff}
+details{font-size:14px;color:var(--muted);margin:15px 0;overflow-wrap:anywhere}
+summary{cursor:pointer;color:var(--accent)}
+.slot label{display:flex;gap:10px;align-items:center;flex:1}
+.slot small{display:block}
+.slot .quiet{font-size:13px}
+#history>div{margin:12px 0;color:var(--muted);font-size:14px}
+#history a,.wallet-account code{display:block;color:var(--accent);font:13px/1.55 ui-monospace,monospace;overflow-wrap:anywhere}
+#wallet{background:#141119;border-color:#3d3349;width:min(440px,94vw)}
+#wallet .content{padding:28px}
+#wallets{display:grid;gap:8px}
+.provider,.wallet-account{padding:12px 16px;border:1px solid #ffffff18;background:#ffffff06;border-radius:16px}
+.provider{display:flex;align-items:center;justify-content:flex-start;gap:12px;text-align:left;width:100%;color:#ede6f6}
+.provider:hover{background:#ffffff0e}
+.provider.detected{border-color:#76529588;background:#8f52bc0e}
+.provider b,.provider small{display:block}
+.provider b{font-size:14px;font-weight:600}
+.provider small,.provider-action{font-size:12px;font-weight:450}
+.provider-action{margin-left:auto;color:#d4b2fb}
+.provider-logo{position:relative;width:32px;height:32px;display:grid;place-items:center;background:#382445;color:#ebd9fa;border-radius:9px;font-weight:650;overflow:hidden}
+.provider-logo img,.provider-logo svg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.wallet-account code{margin:8px 0 12px}
+#wallet .wallet-error{color:#f9adbc;margin-bottom:0}
+.wallet-error:empty{display:none}
+@media(max-width:720px){
+  .wallet-launch{font-size:12px;padding:8px 10px}
+  #wallet .content{padding:22px}
+}
+
+.wallet-launch{border-radius:999px}
+.account-address{font:12px ui-monospace,monospace;color:var(--accent)}
+.account-address:empty{display:none}
+@media(max-width:900px){.account-address{display:none}}

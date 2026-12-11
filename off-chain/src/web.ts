@@ -6,12 +6,13 @@ import {act,createPlan,examples,view} from "./plans.js";
 
 const port=Number(process.env.PORT || 4173);
 const plans=examples();
-const files=new Set(["preprod.html","preprod.js","preprod.css","index.html","app.js","art.js","wallet.js","style.css"]);
+const files=new Set(["demo.html","preprod.js","preprod.css","index.html","app.js","art.js","wallet.js","style.css"]);
+const walletLogos=new Set(["vespr","lace","eternl","gamechanger"].map(id=>"wallets/"+id+".png"));
 const users=new Set<string>();
 createServer(async(req,res)=>{
   res.setHeader("Cache-Control","no-store");
-  res.setHeader("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
-  const name=req.url==="/"?"index.html":req.url?.slice(1)??"";
+  res.setHeader("Content-Security-Policy","default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+  const name=req.url==="/"||req.url==="/preprod.html"?"index.html":req.url?.slice(1)??"";
   if(name==="chain"){await chainApi(req,res,port);return;}
   if(name==="walkthrough"){
     res.setHeader("Content-Type","text/html; charset=utf-8");
@@ -21,8 +22,8 @@ createServer(async(req,res)=>{
       .replace('<script type="module">',`<script nonce="${nonce}" type="module">`));
     return;
   }
-  if(files.has(name)){
-    res.setHeader("Content-Type",name.endsWith(".js")?"text/javascript":name.endsWith(".css")?"text/css":"text/html; charset=utf-8");
+  if(files.has(name)||walletLogos.has(name)){
+    res.setHeader("Content-Type",walletLogos.has(name)?"image/png":name.endsWith(".js")?"text/javascript":name.endsWith(".css")?"text/css":"text/html; charset=utf-8");
     res.end(readFileSync(new URL("../web/"+name,import.meta.url)));
     return;
   }

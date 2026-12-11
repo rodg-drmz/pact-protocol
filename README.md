@@ -16,7 +16,7 @@ From the repository root run
 ./pact web
 ```
 
-Open [PACT Preprod](http://127.0.0.1:4173/preprod.html) in the browser with your wallet extension. Restart after changing the key. The root page and solo walkthrough remain simulations. The Preprod page disables transaction builds if the key or blueprint is missing or a devnet is configured. The launcher rebuilds the validator when Aiken and just are installed.
+Open [PACT Preprod](http://127.0.0.1:4173/preprod.html) in the browser with your wallet extension. Restart after changing the key. The home page opens the same wallet-enabled marketplace. Activity templates start a new pact. Published pacts and deposits come from the Preprod coordinator. The Preprod page disables transaction builds if the key or blueprint is missing or a devnet is configured. The launcher rebuilds the validator when Aiken and just are installed.
 
 1. Connect a CIP-30 wallet set to Preprod. The wallet supplies its change address and unspent outputs to the loopback server for transaction building. The server checks the inputs against Preprod through Demeter before prompting for signatures.
 2. Review and sign the Settings launch once. This wallet owns pause authority. Wait for the Settings output to appear. The page shows its policy and the PACT escrow address.
@@ -29,7 +29,7 @@ Open [PACT Preprod](http://127.0.0.1:4173/preprod.html) in the browser with your
 
 ## Try the booking demo
 
-With Node 22 and npm installed, run `./pact web` from the repository root and open [the local app](http://127.0.0.1:4173). Use separate browser profiles on the same machine to try a shared booking. A session cookie represents one participant. Restarting the server clears the in-memory plans. Bookmarks stay in browser storage.
+With Node 22 and npm installed, run `./pact web` from the repository root and open [the shared booking demo](http://127.0.0.1:4173/demo.html). Use separate browser profiles on the same machine to try a shared booking. A session cookie represents one participant. Restarting the server clears the in-memory plans. Bookmarks stay in browser storage.
 
 Choose [Solo walkthrough](http://127.0.0.1:4173/walkthrough) in the footer to simulate a deadline or add demo guests privately. To generate a portable offline copy run `npm ci --prefix off-chain && npm run preview --prefix off-chain` and open `off-chain/dist/PACT.html`. This build uses esbuild to bundle the same matcher, booking logic and interface. Reload to reset it.
 

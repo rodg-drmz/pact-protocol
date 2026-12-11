@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#100c1d">
+<title>PACT · Group bookings</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<a class="logo" href="#discover" aria-label="PACT home">
+<svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke-width="6" stroke-linecap="round">
+<path stroke="#9260ff" d="M5 35V17a10 10 0 0 1 20 0v5a10 10 0 0 1-10 10"/>
+<path stroke="#dbbbff" d="M15 30V18a10 10 0 0 1 20 0v1a10 10 0 0 1-10 10H15"/>
+<path stroke="#9260ff" d="M25 21q0 7-6 10"/></svg>PACT</a>
+<nav><a href="#discover">Discover</a><a href="#mine">My pacts</a><a href="#saved">Saved</a></nav>
+<button class="quiet demo" data-do="help"><i></i>Demo mode</button>
+<button class="primary" data-do="create"><span data-icon="plus"></span>Create pact</button>
+</div></header>
+<main class="wrap">
+<div id="mode"><span>Simulation only · No ADA moves and no venue is booked.</span></div>
+<section id="hero">
+<div id="sky"></div>
+<div class="intro"><div class="eyebrow"><span data-icon="pin"></span> San Diego, CA</div>
+<h1>Make plans <em>that stick.</em></h1>
+<p>Pick the times that work for you. Try one simulated deposit.<br>When four people match, your group can book.</p>
+<button class="quiet learn" data-do="help">How it works <span data-icon="arrow"></span></button></div>
+</section>
+<section aria-labelledby="heading">
+<div class="toolbar"><h2 id="heading">Explore pacts</h2>
+<label class="search"><span data-icon="search"></span><input type="search" placeholder="Search pacts or places" aria-label="Search pacts or places"></label></div>
+<div class="filters"><div id="chips"></div><label class="sort"><span data-icon="sort"></span><select aria-label="Sort pacts"><option value="soon">Soonest</option><option value="price">Lowest deposit</option><option value="full">Most joined</option></select></label></div>
+<div class="grid" id="results" aria-live="polite">Loading pacts…</div>
+</section>
+<footer>PACT by DRMZ <span>Local demo · No funds move</span></footer>
+</main>
+<dialog aria-labelledby="title"></dialog>
+<div id="toast" role="status"></div>
+</body></html>
