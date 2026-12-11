@@ -12,7 +12,7 @@
 ## Reviewer entry points
 
 - [Public Preprod app](https://pledge-preprod-production.up.railway.app/pledge/) and [wallet-free Sunset Sailing example](https://pledge-preprod-production.up.railway.app/pledge/#sailing-example).
-- [Protection, contract address, Settings token policy, Settings address and receipts](https://pledge-preprod-production.up.railway.app/pledge/protection).
+- [Protection and contract references](https://pledge-preprod-production.up.railway.app/pledge/protection) and [recorded pilot receipts](README.md#check-the-drmz-preprod-pilot).
 - [Published code](https://github.com/rodg-drmz/pledge-protocol), [specification](spec/pledge.md) and [verification workflow](https://github.com/rodg-drmz/pledge-protocol/actions/workflows/verify.yml).
 
 ## Engineering

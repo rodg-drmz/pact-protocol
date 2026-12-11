@@ -201,10 +201,12 @@ function render() {
   $("#catalog-intro").textContent=browsing?"Explore group plans or use an activity template to host your own.":
     view==="mine"?"Your hosted activities and the seats you’ve pledged for.":"Activities you’ve bookmarked on this device."
   $("#chips").innerHTML=categories.map(c=>`<button data-filter="${c}" aria-pressed="${filter===c}">${icon(c)}${c}</button>`).join("")
-  const retired=(ledger?.plans || []).filter(p=>p.feeBps!==100)
   const previous=$("#previous-pledges")
-  previous.hidden=!browsing || !retired.length
-  previous.querySelector("div").innerHTML=retired.map(p=>`<button class="text-link" data-open="${p.hash}">${esc(p.terms.title)} · ${p.expired?"Review recovery":"Recovery opens "+stamp(p.terms.closes)}</button>`).join("")
+  if (previous) {
+    const retired=(ledger?.plans || []).filter(p=>p.feeBps!==100)
+    previous.hidden=!browsing || !retired.length
+    previous.querySelector("div").innerHTML=retired.map(p=>`<button class="text-link" data-open="${p.hash}">${esc(p.terms.title)} · ${p.expired?"Review recovery":"Recovery opens "+stamp(p.terms.closes)}</button>`).join("")
+  }
   const list=templatesAndPlans().filter(p=>
     (!browsing || p.template || p.feeBps===100) &&
     (browsing || (view==="saved"?saved.has(p.id):userOwns(p))) &&
