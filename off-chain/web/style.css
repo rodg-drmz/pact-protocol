@@ -129,3 +129,9 @@ h1{font-size:clamp(26px,7.3vw,37px);margin:9px 0}.learn{margin-top:12px}
 footer{font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#mode{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:20px;color:var(--muted);font-size:14px}
+#mode button{color:var(--accent);font-size:14px}
+#mode+#hero{margin-top:16px}
+.content .demo-note{color:#e1ceff;background:#352453;border-radius:10px;padding:10px 13px;font-weight:550}
+.content h2+.demo-note[role=status]+.demo-note{display:none}

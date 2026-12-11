@@ -5,7 +5,7 @@ import {act,createPlan,examples,view} from "./plans.js";
 
 const port=Number(process.env.PORT || 4173);
 const plans=examples();
-const files=new Set(["index.html","app.js","art.js","style.css"]);
+const files=new Set(["index.html","app.js","art.js","wallet.js","style.css"]);
 const users=new Set<string>();
 createServer(async(req,res)=>{
   res.setHeader("Cache-Control","no-store");

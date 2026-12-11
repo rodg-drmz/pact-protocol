@@ -17,7 +17,7 @@ Choose [Solo walkthrough](http://127.0.0.1:4173/walkthrough) in the footer to si
 3. Join Sunset Sailing and use **Simulate closing time** in the standalone preview. Reclaim the unused deposit from **My pacts**.
 4. Create a pact with two times. The standalone preview lets you add seven demo guests before joining.
 
-The San Diego activities are fictional. Payments, reserves, settlement and recovery are simulated. Only the devnet integration test currently submits transactions. The web demo uses no provider keys or wallets.
+The San Diego activities are fictional. Payments, reserves, settlement and recovery are simulated. Only the devnet integration test currently submits transactions. The served app offers a separate **Check wallet network** action. It asks a selected CIP-30 browser extension for access and reads its network ID. It cannot distinguish Preview from Preprod, request a deposit or turn a sample activity into a funded session. The standalone walkthrough skips wallet access.
 
 ## Status
 

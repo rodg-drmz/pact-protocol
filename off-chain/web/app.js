@@ -32,6 +32,7 @@ const saved=new Set()
 try{for(const id of JSON.parse(localStorage.getItem("pact:saved")||"[]"))saved.add(id)}catch{}
 let revision=0,plans=[],tab="discover",filter="All",current="",busy=false,timer
 $("#sky").innerHTML=panorama()
+if(!offline)$("#mode").insertAdjacentHTML("beforeend",'<button class="quiet" data-do="wallet">Check wallet network</button>')
 if(!offline)$("footer").insertAdjacentHTML("beforeend",'<a href="/walkthrough">Solo walkthrough →</a>')
 document.querySelectorAll("[data-icon]").forEach(n=>n.innerHTML=icon(n.dataset.icon))
 function notify(msg){
@@ -42,7 +43,7 @@ function notify(msg){
 }
 function card(p){
   const n=joined(p),savedIt=saved.has(p.id)
-  const status=p.refunded?"Refunded":p.sessions.some(s=>s.mine&&s.settled)?"Booked":p.expired?(p.accepts?"Reclaim deposit":"Closed"):p.sessions.some(s=>s.mine&&s.ready)?"Matched":p.accepts?"Joined":p.host?"Hosting":n===8?"Full":""
+  const status=p.refunded?"Refund simulated":p.sessions.some(s=>s.mine&&s.settled)?"Demo booking":p.expired?(p.accepts?"Simulate refund":"Closed"):p.sessions.some(s=>s.mine&&s.ready)?"Matched":p.accepts?"Joined":p.host?"Hosting":n===8?"Full":""
   return `<article>
     <div class="cover">${scene(p.category,p.id)}<span class="badge">${status||p.category}</span>
     <button class="save" data-save="${p.id}" aria-label="Save ${esc(p.title)}" aria-pressed="${savedIt}">${icon("bookmark")}</button></div>
@@ -77,21 +78,21 @@ function detail(p){
   const canJoin=!p.accepts&&!p.expired&&joined(p)<8
   const options=p.sessions.map(s=>{
     const available=canJoin&&s.count<4
-    const status=s.settled?(s.mine?"You're booked":"Booked"):s.released?"Released":p.expired?"Closed":s.ready?"4 matched":s.count+" of 4 fixed"
+    const status=s.settled?(s.mine?"Demo booking":"Demo booking"):s.released?"Released":p.expired?"Closed":s.ready?"4 matched":s.count+" of 4 fixed"
     return `<label class="slot">${available?'<input name="slot" type="checkbox" value="'+s.slot+'">':""}<span>${stamp(p[s.slot])}${p.accepts?.includes(s.slot)?" · Selected":""}</span><b>${status}</b></label>`
   }).join("")
-  const settle=p.sessions.filter(s=>s.ready).map(s=>`<button class="secondary" data-settle="${s.slot}">Book ${stamp(p[s.slot])} for four</button>`).join("")
+  const settle=p.sessions.filter(s=>s.ready).map(s=>`<button class="secondary" data-settle="${s.slot}">Simulate booking · ${stamp(p[s.slot])} for four</button>`).join("")
   const matched=p.sessions.find(s=>s.ready&&s.mine)
-  const state=p.refunded?"Deposit returned":booked?"Booked for "+stamp(p[booked.slot]):p.expired?"Booking closed":matched?"Matched · "+stamp(p[matched.slot]):p.accepts?"Deposit held · "+p.price+" ₳":canJoin?"Choose one or both times":"All deposits received"
-  modal(p.title,`<p class="location">${icon("pin")}${esc(p.place)} · ${p.price} ₳ per seat</p>
+  const state=p.refunded?"Refund simulated":booked?"Demo booking · "+stamp(p[booked.slot]):p.expired?"Booking closed":matched?"Matched · "+stamp(p[matched.slot]):p.accepts?"Simulated deposit · "+p.price+" ₳":canJoin?"Choose one or both times":"Demo group full"
+  modal(p.title,`<p class="demo-note">Simulation · No funds move</p><p class="location">${icon("pin")}${esc(p.place)} · ${p.price} ₳ per seat</p>
     <h4>${state}</h4><form id="join">${options}
     <p>${p.flexible?p.flexible+" flexible · ":""}${joined(p)} of 8 joined. Each time needs four people.</p>
-    ${canJoin?`<p>One deposit covers either choice. If your seat isn’t booked by the deadline, claim it back here.</p><button class="primary" disabled>Join for ${p.price} ₳</button>`:""}</form>
-    ${p.expired&&p.accepts&&!booked&&!p.refunded?'<button class="primary" data-do="refund">Reclaim '+p.price+' ₳</button>':""}
-    ${matched?"<p>Your match is tentative until this group is booked. Your deposit can only be used once.</p>":""}
+    ${canJoin?`<p>This saves your choices in the demo. No wallet signature, payment or venue reservation is involved.</p><button class="primary" disabled>Simulate joining · ${p.price} ₳</button>`:""}</form>
+    ${p.expired&&p.accepts&&!booked&&!p.refunded?'<button class="primary" data-do="refund">Simulate refund · '+p.price+' ₳</button>':""}
+    ${matched?"<p>Your match is tentative until this group is booked. Your simulated deposit counts once.</p>":""}
     ${offline&&p.host&&!p.expired&&joined(p)===0?'<button class="secondary" data-do="populate">Add seven demo guests</button>':""}
-    ${settle?'<p>Anyone can confirm a full group. Each booking pays the venue and is final in this demo.</p>'+settle:""}
-    ${p.host&&p.expired&&p.sessions.some(s=>!s.settled&&!s.released)?'<button class="secondary" data-do="release">Recover unused session reserves</button>':""}
+    ${settle?'<p>You can simulate booking each full group separately. The venue receives no payment.</p>'+settle:""}
+    ${p.host&&p.expired&&p.sessions.some(s=>!s.settled&&!s.released)?'<button class="secondary" data-do="release">Simulate reserve recovery</button>':""}
     <p>Booking closes ${stamp(p.closes)}. Times are local.</p>
     <div class="row">${offline?(p.expired||(!p.host&&!p.accepts)?"":'<button class="quiet" data-do="expire">Simulate closing time</button>'):'<button class="quiet" data-do="share">Copy local link</button>'}<small>Demo · No funds move</small></div>`,
     '<div class="banner">'+scene(p.category,"detail")+'</div>')
@@ -105,7 +106,7 @@ function create(){
     <label>Activity<input required name="title" maxlength="64" placeholder="e.g. Sunset pickleball"></label>
     <label>Location<input required name="place" maxlength="64" placeholder="Venue or neighborhood"></label>
     <div class="pair"><label>Category<select name="category">${categories.slice(1).map(c=>"<option>"+c+"</option>").join("")}</select></label>
-    <label>Deposit (₳)<input name="price" type="number" value="5" min="1" max="1000" required></label></div>
+    <label>Simulated deposit (₳)<input name="price" type="number" value="5" min="1" max="1000" required></label></div>
     ${[["early","First session",48],["late","Second session",51],["closes","Close booking",24]].map(([k,l,h])=>`<label>${l}<input name="${k}" type="datetime-local" required value="${local(h)}"></label>`).join("")}
     <p>Booking must close before the first session. The host reserves 3 ₳ per time. Demo only, no funds move.</p>
     <button class="primary">Create pact</button></form>`)
@@ -127,7 +128,7 @@ async function change(action,choices,terms){
     render()
     detail(plans.find(p=>p.id===current))
     if(location.hash!=="#p/"+current)history.pushState(null,"","#p/"+current)
-    dialog.querySelector("h2").insertAdjacentHTML("afterend",'<p class="success" role="status">'+({create:"Pact created",join:"Deposit recorded",refund:"Deposit returned",release:"Reserves returned",settle:"Group booked",expire:"Booking closed",populate:"Seven demo guests joined"})[action]+'</p>')
+    dialog.querySelector("h2").insertAdjacentHTML("afterend",'<p class="demo-note" role="status">'+({create:"Pact created",join:"Demo choices saved. No ADA moved or was locked.",refund:"Refund simulated",release:"Reserve return simulated",settle:"Booking simulated",expire:"Booking closed",populate:"Seven demo guests joined"})[action]+'</p>')
   }catch(e){dialog.querySelector('[role="alert"]').textContent=e.message}
   finally{busy=false}
 }
@@ -150,6 +151,13 @@ document.addEventListener("click",async e=>{
   const b=e.target.closest("button")
   if(!b||busy)return
   const d=b.dataset
+  if(d.do==="wallet" && !offline){
+    try{
+      const {walletCheck}=await import("./wallet.js")
+      walletCheck(modal)
+    }catch{notify("Wallet check unavailable. Reload and try again.")}
+    return
+  }
   if(d.filter){filter=d.filter;render();$("#chips [aria-pressed=true]").focus({preventScroll:true})}
   if(d.save){
     if(saved.has(d.save))saved.delete(d.save);else saved.add(d.save)
@@ -162,9 +170,9 @@ document.addEventListener("click",async e=>{
   if(d.settle){
     const p=plans.find(item=>item.id===current)
     const s=p.sessions.find(item=>item.slot===d.settle)
-    modal("Confirm group",`<h4>${esc(p.title)}</h4><p>${stamp(p[d.settle])} · ${esc(p.place)}</p>
+    modal("Review simulated booking",`<h4>${esc(p.title)}</h4><p>${stamp(p[d.settle])} · ${esc(p.place)}</p>
       <p>${s.count} fixed and ${4-s.count} flexible seats. ${s.mine?"Your seat is included.":"This group does not include you."}</p>
-      <p>Four deposits of ${p.price} ₳ plus the 3 ₳ reserve pay the venue ${4*p.price+3} ₳. Only this group will be booked.</p>
+      <p>Four deposits of ${p.price} ₳ plus the 3 ₳ reserve would pay the venue ${4*p.price+3} ₳. Only this group will be booked.</p>
       <button class="primary" data-confirm="${d.settle}">Confirm simulated booking</button>
       <button class="secondary" data-do="back">Back</button>`)
   }
@@ -178,7 +186,7 @@ document.addEventListener("click",async e=>{
     try{await navigator.clipboard.writeText(location.href); b.textContent="Link copied"}
     catch{b.textContent=location.href}
   }
-  if(d.do==="help")modal("How PACT works",`<h4>1. Choose your times</h4><p>Select one or both sessions. A single deposit reserves one possible seat.</p><h4>2. Make a group of four</h4><p>Fixed choices get priority. PACT assigns flexible deposits once, wherever they help fill groups. Anyone can book a matched group.</p><h4>3. Book or recover</h4><p>A booking pays the venue. If your seat hasn’t been booked by the deadline, reclaim your deposit in My pacts.</p><p class="success">This local demo uses simulated ADA. No wallet is connected. ${offline?"Reload to reset this single-user preview.":"Restarting the server clears bookings."}</p><button class="primary" data-do="close">Got it</button>`)
+  if(d.do==="help")modal("How PACT works",`<h4>1. Choose your times</h4><p>Select one or both sessions. A single deposit reserves one possible seat.</p><h4>2. Make a group of four</h4><p>Fixed choices get priority. PACT assigns flexible deposits once, wherever they help fill groups. Anyone can book a matched group.</p><h4>3. Book or recover</h4><p>A booking pays the venue. If your seat hasn’t been booked by the deadline, reclaim your deposit in My pacts.</p><p class="success">This local demo uses simulated ADA. Joining a demo never requests a wallet signature. ${offline?"Reload to reset this single-user preview.":"Restarting the server clears bookings."}</p><button class="primary" data-do="close">Got it</button>`)
 })
 dialog.onchange=()=>{
   if($("#join button"))$("#join button").disabled=!$("#join input:checked")
