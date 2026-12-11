@@ -17,7 +17,8 @@ case "${1:-}" in
     cd off-chain
     if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then npm ci --no-audit --no-fund; fi
     npm run --silent build
-    exec node scripts/connect.mjs ;;
+    shift
+    exec node scripts/connect.mjs "$@" ;;
   web)
     if command -v aiken >/dev/null && command -v just >/dev/null; then just build-on-chain; fi
     cd off-chain
