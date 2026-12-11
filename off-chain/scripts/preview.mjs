@@ -19,7 +19,7 @@ const js=await build({stdin:{contents:`
     }
     return sample.map(p=>view(p,user))
   }
-  ${read("app.js").replace('"./art.js"','"./web/art.js"').replace('import("./wallet.js")','import("./web/wallet.js")')}
+  ${read("app.js").replace('"./art.js"','"./web/art.js"')}
 `,resolveDir:process.cwd()},bundle:true,write:false,format:"esm",target:"es2022"});
 writeFileSync("dist/PACT.html",read("index.html")
   .replace('<link rel="stylesheet" href="style.css">',()=>"<style>"+read("style.css")+"</style>")

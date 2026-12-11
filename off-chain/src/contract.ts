@@ -137,7 +137,7 @@ export function getBundledValidators(): GiftCardValidators {
 
 /**
  * Where the contracts read the chain and send transactions. Every Mesh
- * provider (BlockfrostProvider, YaciProvider, ...) is both. Give a MeshWallet
+ * provider (Demeter, YaciProvider, ...) is both. Give a MeshWallet
  * the same provider object: its UTxO reads are cached for 10 s, and a submit
  * clears that cache.
  */

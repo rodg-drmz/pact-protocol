@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PACT · Cardano Preprod</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="preprod.css">
+<script type="module" src="preprod.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<a class="logo" href="/">PACT</a><b>Cardano Preprod</b>
+<a href="/">Back to simulation</a>
+</div></header>
+<main class="wrap">
+<section class="intro">
+<p class="eyebrow">DRMZ · Test network</p>
+<h1>One deposit. <em>Two options.</em></h1>
+<p>Choose times, review the transaction and sign in your wallet. Only test ADA moves. No real venue is reserved.</p>
+</section>
+<div id="connection">
+<div><h2>Wallet</h2><p id="account">Use a funded Preprod account. Building sends the wallet’s change address and available outputs to your local server. Your extension signs locally.</p></div>
+<div id="wallets"></div>
+</div>
+<p role="status" id="status">Checking local configuration…</p>
+<div id="setup" hidden>
+<h2>Connect Demeter</h2>
+<p id="reason"></p>
+<ol>
+<li>In the <a href="https://console.demeter.run" target="_blank" rel="noreferrer">Demeter console</a>, create an <b>Ogmios 6</b> port for <b>Cardano Preprod</b>.</li>
+<li>Put <code>DEMETER_API_KEY=your-port-key</code> in the project's ignored <code>.env.local</code> file. Keep it out of chat and source control.</li>
+<li>Restart <code>./pact web</code> and refresh this page.</li>
+</ol>
+</div>
+<section id="workspace" hidden>
+<div class="row"><h2>Preprod pacts</h2><button class="quiet" id="refresh">Refresh ledger</button></div>
+<div id="network"></div>
+<div id="plans"></div>
+<h2>Transaction history</h2>
+<p>Observed means Demeter returned the expected unspent output. An unverified hash alone does not prove payment.</p>
+<div id="history"></div>
+</section>
+<footer>PACT by DRMZ <span>Demeter · Ogmios 6</span></footer>
+</main>
+<dialog id="create"><div class="content">
+<h2>Host two sessions</h2>
+<form>
+<label>Activity<input required maxlength="64" name="title" placeholder="Pickleball Doubles"></label>
+<label>Location<input required maxlength="64" name="place" placeholder="Balboa Park"></label>
+<label>Category<select name="category"><option>Sports</option><option>Outdoors</option><option>Art</option><option>Music</option><option>Food</option><option>Learning</option></select></label>
+<label>Deposit per seat in tADA<input type="number" min="5" max="1000" value="5" required name="price"></label>
+<label>First session · local time<input name="early" type="datetime-local" required></label>
+<label>Second session<input name="late" type="datetime-local" required></label>
+<label>Close bookings<input name="closes" type="datetime-local" required></label>
+<p>Lock 6 tADA in two reserves. The connected wallet receives payments. Keep it available for recovery.</p>
+<button class="primary">Review reserves</button>
+<button type="button" class="secondary" data-action="cancel">Cancel</button>
+</form></div></dialog>
+<dialog id="review"><div class="content">
+<h2>Review on Preprod</h2><div id="summary"></div>
+<p>Compare the recipients, amounts and fees in your extension. A deposit may remain locked until the deadline. Recovery requires a separate transaction and fee.</p>
+<button class="primary" data-action="sign">Sign in wallet and submit</button>
+<button class="secondary" data-action="cancel">Cancel</button>
+</div></dialog>
+</body></html>

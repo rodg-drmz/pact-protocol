@@ -14,6 +14,7 @@ fi
 case "${1:-}" in
   doctor) exec cardano-init doctor ;;
   web)
+    if command -v aiken >/dev/null && command -v just >/dev/null; then just build-on-chain; fi
     cd off-chain
     if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then npm ci --no-audit --no-fund; fi
     exec npm run web ;;

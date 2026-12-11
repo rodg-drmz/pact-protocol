@@ -32,7 +32,7 @@ const saved=new Set()
 try{for(const id of JSON.parse(localStorage.getItem("pact:saved")||"[]"))saved.add(id)}catch{}
 let revision=0,plans=[],tab="discover",filter="All",current="",busy=false,timer
 $("#sky").innerHTML=panorama()
-if(!offline)$("#mode").insertAdjacentHTML("beforeend",'<button class="quiet" data-do="wallet">Check wallet network</button>')
+if(!offline)$("#mode").insertAdjacentHTML("beforeend",'<a class="quiet" href="/preprod.html">Open Cardano Preprod →</a>')
 if(!offline)$("footer").insertAdjacentHTML("beforeend",'<a href="/walkthrough">Solo walkthrough →</a>')
 document.querySelectorAll("[data-icon]").forEach(n=>n.innerHTML=icon(n.dataset.icon))
 function notify(msg){
@@ -151,13 +151,6 @@ document.addEventListener("click",async e=>{
   const b=e.target.closest("button")
   if(!b||busy)return
   const d=b.dataset
-  if(d.do==="wallet" && !offline){
-    try{
-      const {walletCheck}=await import("./wallet.js")
-      walletCheck(modal)
-    }catch{notify("Wallet check unavailable. Reload and try again.")}
-    return
-  }
   if(d.filter){filter=d.filter;render();$("#chips [aria-pressed=true]").focus({preventScroll:true})}
   if(d.save){
     if(saved.has(d.save))saved.delete(d.save);else saved.add(d.save)

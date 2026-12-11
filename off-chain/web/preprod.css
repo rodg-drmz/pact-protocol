@@ -1,0 +1,26 @@
+.wrap{max-width:960px}
+.bar a:last-child{margin-left:auto;font-size:14px}
+b,a:not(.logo),summary{color:var(--accent)}
+main{overflow-wrap:anywhere}
+.intro{margin:28px 0;background:radial-gradient(ellipse at right top,#7544b5,transparent 60%),linear-gradient(110deg,#29164f,#422570);border-radius:22px}
+.intro p{max-width:590px}
+#connection,.row,#wallets{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+#connection,#setup,.plan,#network{padding:22px;border-radius:18px;background:var(--panel);border:1px solid var(--line);margin:18px 0}
+#network{background:transparent}
+#status{padding:12px 0;color:#d7c4ff}
+#workspace h2{margin-top:14px}
+#workspace p,#connection p,#setup p,details{margin:10px 0;color:var(--muted)}
+#workspace button,#wallets button{width:auto;margin:6px 0}
+#workspace .primary{width:100%}
+.slot{display:flex;align-items:center;gap:12px;padding:15px;border:1px solid var(--line);border-radius:12px;margin:10px 0}
+.slot input{accent-color:var(--purple);width:19px;height:19px;flex-shrink:0}
+.slot span{flex:1}
+#history>div{padding:15px 0;border-bottom:1px solid var(--line)}
+#history a,code{font:13px/1.55 ui-monospace,monospace}
+#history a{display:block;margin-top:6px}
+summary{cursor:pointer}
+button:disabled{opacity:.45}
+dialog form label{display:grid;gap:5px;margin:12px 0}
+dialog form input,dialog form select{width:100%}
+dialog{overflow-wrap:anywhere}
+@media(max-width:720px){.bar{padding:16px 0}.intro{padding:24px 20px}.bar a:last-child{font-size:12px}.slot{align-items:flex-start;flex-wrap:wrap}#wallets{justify-content:start}}

@@ -1,3 +1,4 @@
+import {chainApi} from "./chain-api.js";
 import {createServer} from "node:http";
 import {readFileSync} from "node:fs";
 import {randomUUID} from "node:crypto";
@@ -5,12 +6,13 @@ import {act,createPlan,examples,view} from "./plans.js";
 
 const port=Number(process.env.PORT || 4173);
 const plans=examples();
-const files=new Set(["index.html","app.js","art.js","wallet.js","style.css"]);
+const files=new Set(["preprod.html","preprod.js","preprod.css","index.html","app.js","art.js","wallet.js","style.css"]);
 const users=new Set<string>();
 createServer(async(req,res)=>{
   res.setHeader("Cache-Control","no-store");
   res.setHeader("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
   const name=req.url==="/"?"index.html":req.url?.slice(1)??"";
+  if(name==="chain"){await chainApi(req,res,port);return;}
   if(name==="walkthrough"){
     res.setHeader("Content-Type","text/html; charset=utf-8");
     const nonce=randomUUID();

@@ -26,3 +26,9 @@ The spending script is parameterized by the deployment's Settings policy and ass
 - `Refund` consumes one script input, with other key inputs allowed. At or after its expiry, the owner (payee for a session) must sign and receive the whole original value in one output. No Settings input is needed. The pause cannot prevent refunds. Both branches require fees funded separately.
 
 Clients must construct well-formed inline data. Sending funds to the script with undecodable data can lock them. Neither a venue's performance nor the matching engine's optimality is verified by this script.
+
+## Preprod pilot client
+
+The loopback coordinator uses the Demeter Ogmios 6 Preprod port for tip, ledger parameters, Plutus costs, unspent outputs and transaction delivery. A CIP-30 wallet supplies candidate inputs and signs the reviewed body. The client checks the wallet network ID, then the server resolves input references and addresses against Preprod. All app-created sessions and deposits in one activity share its deadline. The client requires at least 5 test ADA per seat. The host funds two 3 test ADA reserves. Settings comes from the locally recorded launch and is checked for new sessions, joins and settlements. Expired returns bypass Settings.
+
+The server stores public output references before attempting submission and accepts only witnesses for its own short-lived drafts. It never automatically resubmits. A reference commits to the transaction body that specified the output. Only observed session and deposit references still present at the derived PACT address enter matching. Conflicting spends invalidate stale proposals. Each settlement is independently reviewed and signed. Missing local records, external deposits and historical spends require separate reconciliation. The local booking list is not a public chain index.

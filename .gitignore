@@ -36,3 +36,5 @@ Thumbs.db
 .env.*.local
 /devnet/yaci-cli.history
 /.tools
+
+/off-chain/.preprod/
