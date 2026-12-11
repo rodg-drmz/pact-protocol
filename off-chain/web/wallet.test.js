@@ -64,10 +64,10 @@ describe("Separate demo and wallet actions", () => {
     expect(await pending).toBeUndefined()
     expect(wallet.enable).not.toHaveBeenCalled()
   })
-  it("labels a simulated join before and after saving", () => {
-    const source=readFileSync(new URL("./app.js",import.meta.url),"utf8")
-    expect(source).toContain("Simulate joining")
-    expect(source).toContain("Demo choices saved.")
+  it("labels the current wallet-free exercises as simulations", () => {
+    const source=readFileSync(new URL("./examples.js",import.meta.url),"utf8")
+    expect(source).toContain("Simulate a 5 tADA pledge")
+    expect(source).toContain(" · Simulation")
     expect(source).not.toMatch(/Deposit recorded|Deposit held|Deposit returned/)
   })
 })
