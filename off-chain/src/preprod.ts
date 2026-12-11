@@ -93,7 +93,12 @@ export class Pilot {
     const {now,events,records,deployment,escrow,live}=await this.ledger();
     const plans=events.filter(e=>e.action==="create").map(e=>{
       const {available,joinable,seats,rosters}=allocation(e,events,live);
-      return {hash:e.hash,terms:e.terms,venue:e.address,expired:e.terms!.closes<=now,
+      const pastSeats=events.filter(s=>s.action==="join"&&s.parent===e.hash&&!live.has(id(s.proof[0]))).map(s=>{
+        const spent=events.find(r=>r.parent===e.hash&&r.consumed?.includes(id(s.proof[0])));
+        const session=spent?.action==="settle"?slots.find((_,i)=>spent.consumed?.includes(id(e.proof[i]))):undefined;
+        return {owner:key(s.address),outcome:spent?.action,receipt:spent?.hash,session};
+      });
+      return {hash:e.hash,terms:e.terms,venue:e.address,expired:e.terms!.closes<=now,pastSeats,
         slots:slots.map((slot,i)=>({slot,open:available.includes(slot),joinable:joinable.includes(slot),ref:id(e.proof[i]),roster:rosters[slot]})),
         seats:seats.map(s=>({ref:id(s.proof[0]),choices:s.choices,owner:key(s.address)}))};
     });

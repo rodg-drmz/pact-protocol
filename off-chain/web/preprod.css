@@ -39,3 +39,47 @@ summary{cursor:pointer;color:var(--accent)}
 .account-address{font:12px ui-monospace,monospace;color:var(--accent)}
 .account-address:empty{display:none}
 @media(max-width:900px){.account-address{display:none}}
+
+/* The two times have independent four-seat groups and share flexible deposits. */
+.grid-heading{grid-column:1/-1;margin:18px 0 -6px;font-size:20px}
+.session-progress{margin-top:14px;border-block:1px solid var(--line)}
+.progress-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:8px 0;line-height:1.35}
+.progress-line+.progress-line{border-top:1px solid var(--line)}
+.session-label{font-size:14px;font-weight:650}
+.session-label small{margin-left:5px;font-weight:400;font-size:12px}
+.count-track,.seat-dots,.view-sessions{display:flex;align-items:center}
+.count-track{gap:8px;font-size:13px;color:#e3d8f6}
+.seat-dots{gap:4px}
+.seat-dots i{height:7px;width:13px;border-radius:4px;background:#493d5e}
+.seat-dots .filled{background:#bb91ff}
+.session-status,.flex-pool{font-size:12px;color:var(--muted)}
+.flex-pool{padding:7px 0;border-top:1px solid var(--line)}
+.view-sessions{justify-content:space-between;font-size:13px;color:var(--accent);margin-top:12px;font-weight:600}
+.featured-pact{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+.featured-pact .cover{height:100%;aspect-ratio:auto}
+.featured-pact .info{padding:18px 24px}
+#detail:has(.plan){width:min(540px,94vw)}
+#detail:has(.plan) .banner{height:100px}
+.plan .session-label small{display:block;margin:2px 0}
+.plan .progress-line{padding:10px 0}
+.plan .progress-line .quiet{justify-self:end;font-size:13px}
+.plan .booking-rule,.plan .close-time{font-size:13px}
+.time-choice{border:0;margin:18px 0 0;padding:0;min-width:0}
+.time-choice legend{font-weight:650;font-size:16px;margin-bottom:8px;padding:0}
+.time-options{display:flex;flex-wrap:wrap;gap:7px}
+.time-options label{flex:1 1 auto;position:relative;cursor:pointer}
+.time-options input{position:absolute;opacity:0;inset:0;margin:0;width:100%;height:100%;cursor:pointer}
+.time-options span{display:block;text-align:center;padding:9px 8px;border:1px solid #695681;border-radius:10px;color:#e2d9f1;font-size:14px}
+.time-options input:checked+span{border-color:#c7a3ff;background:#483065;color:white;font-weight:650}
+.time-options input:focus-visible+span{outline:3px solid #e5b6ff;outline-offset:2px}
+.plan .choice-summary{margin:8px 0;font-size:14px;line-height:1.4}
+.my-deposit,.host-payout:not(:empty){background:#302242;border:1px solid #64487d;border-radius:13px;padding:12px 14px}
+.my-deposit{display:grid;gap:3px}
+.my-deposit span,.my-deposit a{font-size:13px}
+.my-deposit a{color:var(--accent);text-decoration:underline;width:fit-content}
+@media(max-width:680px){.featured-pact{display:block}.featured-pact .cover{height:auto;aspect-ratio:600/220}.featured-pact .info{padding:16px 18px}}
+
+#pending-receipt:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;background:#302242;color:#e8d7ff;padding:10px 14px;margin-top:12px;border-radius:12px;font-size:13px}
+#pending-receipt a{text-decoration:underline}
+#pending-receipt[hidden]+#hero{margin-top:16px}
+.plan .refresh-availability{font-size:13px}

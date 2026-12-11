@@ -52,21 +52,74 @@ async function call(data) {
 }
 
 const templatesAndPlans = () => [...(ledger?.plans || []).map(p=>({...p,id:p.hash})), ...presets]
-const userOwns = p => connected && !p.template && (p.venue===connected.bech32 || p.seats.some(s=>s.owner===connected.addr.slice(2,58)))
+const userOwns = p => connected && !p.template && (p.venue===connected.bech32 || [...p.seats,...(p.pastSeats||[])].some(s=>s.owner===connected.addr.slice(2,58)))
 const tab = () => ({"#mine":"mine","#saved":"saved"}[location.hash] || "discover")
 const seatCount = p => p.seats?.length || 0
 
-function card(p) {
+const sessionName = {early:"Early", late:"Late"}
+const choiceLabel = {early:"Early only",late:"Late only",either:"Either time"}
+const choiceOf = choices => choices.length===2 ? "either" : choices[0]
+
+// Only count a flexible deposit in a session when the matcher assigns it,
+// or when only one of its approved sessions is still open.
+export function sessionProgress(plan, receipts=[]) {
+  const open=new Set(plan.slots.filter(s=>s.open).map(s=>s.slot))
+  const matched=new Set(plan.slots.flatMap(s=>s.open?s.roster:[]))
+  const single={early:0,late:0}
+  let flexible=0
+  for (const seat of plan.seats) {
+    if (matched.has(seat.ref)) continue
+    const available=seat.choices.filter(slot=>open.has(slot))
+    if (available.length===1) single[available[0]]++
+    if (available.length===2) flexible++
+  }
+  const sessions=plan.slots.map(slot=>{
+    const receipt=receipts.find(r=>r.parent===plan.hash && r.observed && r.consumed?.includes(slot.ref))
+    let count=Math.min(4, single[slot.slot]+slot.roster.length)
+    const remaining=4-count
+    let status=flexible ? remaining+(remaining===1?" seat open":" seats open") : remaining+" more needed"
+    if (!slot.open) {
+      count=receipt?.action==="settle"?4:0
+      status=receipt?.action==="settle"?"Paid to host":receipt?.action==="refund"?"Reserve returned":"Closed"
+    } else if (plan.expired) {
+      status="Booking closed"
+    } else if (slot.roster.length===4) {
+      status="Ready for payout"
+    }
+    return {...slot,count,status}
+  })
+  return {sessions,flexible}
+}
+
+function progressRows(p,full=false) {
+  const {sessions,flexible}=sessionProgress(p,ledger?.receipts)
+  const mine=p.seats.find(s=>s.owner===connected?.addr.slice(2,58))
+  const isHost=connected?.bech32===p.venue
+  return `<div class="session-progress">${sessions.map(s=>{
+    const matched=full && !p.expired && mine && s.roster.includes(mine.ref)
+    const time=full?stamp(p.terms[s.slot]):new Date(p.terms[s.slot]).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})
+    const payout=full && s.open && !p.expired && s.roster.length===4
+    const recover=full && isHost && s.open && p.expired
+    return `<div class="progress-line"><span class="session-label">${sessionName[s.slot]} <small>${time}</small></span>
+      <span class="count-track"><span class="seat-dots" aria-hidden="true">${Array.from({length:4},(_,i)=>'<i class="'+(i<s.count?'filled':'')+'"></i>').join("")}</span>
+      <b>${s.count}/4</b></span><span class="session-status">${s.status}${matched?" · Includes you":""}</span>
+      ${payout?`<button class="quiet" data-action="settle" data-slot="${s.slot}">Review payout</button>`:""}
+      ${recover?`<button class="quiet" data-action="refund" data-target="${s.ref}">Recover 3 tADA reserve</button>`:""}</div>`
+  }).join("")}
+    ${flexible && !p.expired?`<div class="flex-pool">${flexible} flexible deposit${flexible===1?"":"s"} awaiting a group</div>`:""}
+  </div>`
+}
+
+function card(p,featured=false) {
   const {title, category, place, price, early, late}=p.terms
-  const n=seatCount(p)
-  const dateText=p.template?"Choose two session times":day(early)+(day(early)===day(late)?" · 2 times":" / "+day(late))
-  const state=p.template?"Host this activity":p.expired?"Bookings closed":n+" active deposit"+(n===1?"":"s")
-  return `<article>
-    <div class="cover">${scene(category,p.id)}<span class="badge">${p.template?"Template · ":""}${esc(category)}</span>
+  const dateText=p.template?"Choose two session times":day(early)+(day(early)===day(late)?"":" / "+day(late))
+  return `<article class="${featured?"featured-pact":""}">
+    <div class="cover">${scene(category,p.id)}<span class="badge">${p.template?"Template":"Preprod pact"} · ${esc(category)}</span>
       <button class="save" data-save="${p.id}" aria-label="Save ${esc(title)}" aria-pressed="${saved.has(p.id)}">${icon("bookmark")}</button></div>
-    <div class="info"><div class="row"><h3><button data-open="${p.id}">${esc(title)}</button></h3><strong>${price} <small>tADA</small></strong></div>
+    <div class="info"><div class="row"><h3><button data-open="${p.id}">${esc(title)}</button></h3><strong>${price} <small>tADA / seat</small></strong></div>
     <p>${icon("pin")}${esc(place)}</p><p>${icon("calendar")}${dateText}</p>
-    <div class="foot">${icon("group")}${state} ${p.template?icon("arrow"):'<div class="meter" aria-hidden="true">'+Array.from({length:8},(_,i)=>'<i class="'+(i<n?'filled':'')+'"></i>').join("")+'</div>'}</div></div></article>`
+    ${p.template?'<div class="foot">'+icon("group")+'Host this activity'+icon("arrow")+'</div>':progressRows(p)+'<div class="view-sessions">View sessions '+icon("arrow")+'</div>'}
+    </div></article>`
 }
 function render() {
   const view=tab(), q=$(".search input").value.trim().toLowerCase(), sort=$(".sort select").value
@@ -86,7 +139,10 @@ function render() {
   const empty=q || filter!=="All"?'No matching pacts. <button data-action="reset">Clear filters</button>':
     view==="saved"?"Use the bookmark on a pact to save it here.":connected?"Your hosted pacts and active deposits will appear here.":
     '<button data-action="wallet">Connect your wallet</button> to see your pacts.'
-  $("#results").innerHTML=list.map(card).join("") || '<div class="empty">'+empty+'</div>'
+  const published=list.filter(p=>!p.template), templates=list.filter(p=>p.template)
+  const templateHeading=view==="discover" && templates.length?'<h3 class="grid-heading">Host from a template</h3>':""
+  $("#results").innerHTML=published.map(p=>card(p,view==="discover" && published.length===1)).join("") +
+    templateHeading + templates.map(p=>card(p)).join("") || '<div class="empty">'+empty+'</div>'
 }
 function detail(title,body,cover="") {
   $("#detail").innerHTML=`<button class="close" aria-label="Close" data-action="cancel">${icon("close")}</button>${cover}<div class="content"><h2 id="detail-title">${esc(title)}</h2>${body}</div>`
@@ -102,24 +158,44 @@ function viewPlan(p) {
       <button class="primary" data-use="${p.id}">Create this pact</button>`,cover)
     return
   }
-  const mine=p.seats.filter(s=>s.owner===connected?.addr.slice(2,58))
-  const join=p.slots.some(s=>s.joinable) && !mine.length && !p.expired
-  const slots=p.slots.map(s=>{
-    const state=!s.open?"Session output spent":p.expired?"Expired":s.roster.length?
-      "Four matched"+(mine.some(m=>s.roster.includes(m.ref))?" · Includes you":""):"Waiting for four"
-    return `<div class="slot"><label>${join&&s.joinable?`<input type="checkbox" value="${s.slot}">`:""}<span>${stamp(t[s.slot])}<small>${state}</small></span></label>
-      ${p.expired&&s.open?`<button class="quiet" data-action="refund" data-target="${s.ref}">Recover reserve</button>`:
-        s.open&&s.roster.length?`<button class="quiet" data-action="settle" data-slot="${s.slot}">Review payout</button>`:""}</div>`
-  }).join("")
-  detail(t.title,`<section class="plan" data-parent="${p.hash}">${where}
-    <h4>${mine.length?"Your deposit is on Preprod":p.expired?"Bookings closed":"Session times"}</h4>${slots}
-    <p>${p.seats.length} active deposits · ${p.seats.filter(s=>s.choices.length===2).length} flexible. Booking closes ${stamp(t.closes)}.</p>
-    ${join?`<button class="primary" data-action="join">${connected?"Review "+t.price+" tADA deposit":"Connect wallet to join"}</button>`:""}
-    <details><summary>Venue and session references</summary><p>${esc(p.venue)}</p>${p.slots.map(s=>`<p>${s.slot} · ${s.ref}</p>`).join("")}</details>
-    ${p.seats.length?`<details ${p.expired?"open":""}><summary>Deposit references and recovery</summary>
-      ${p.seats.map(s=>`<p>${mine.includes(s)?"Your deposit · ":""}${s.choices.join(" or ")} · ${s.ref}</p>
-        ${p.expired?`<button class="secondary" data-action="refund" data-target="${s.ref}">Recover with owner wallet</button>`:""}`).join("")}</details>`:""}</section>`, cover)
+  const mine=p.seats.find(s=>s.owner===connected?.addr.slice(2,58))
+  const previous=p.pastSeats?.find(s=>s.owner===connected?.addr.slice(2,58))
+  const allowed=p.slots.filter(s=>s.joinable).map(s=>s.slot)
+  const canJoin=allowed.length>0 && !mine && !previous && !p.expired
+  const choices=allowed.length===2?[...allowed,"either"]:allowed
+  const depositState=mine?`<div class="my-deposit"><b>Your ${t.price} tADA deposit</b><span>${choiceLabel[choiceOf(mine.choices)]} · ${p.expired?"Available to recover":"Funded on Preprod"}</span>
+    ${p.expired?`<button class="secondary" data-action="refund" data-target="${mine.ref}">Review deposit recovery</button>`:""}
+    <a href="https://preprod.cardanoscan.io/transaction/${mine.ref.split("#")[0]}" target="_blank" rel="noreferrer">View deposit receipt ↗</a></div>`:previous?
+    `<div class="my-deposit"><b>Your ${t.price} tADA deposit</b><span>${previous.outcome==="refund"?"Returned to your wallet":previous.session?"Paid for the "+previous.session+" session":"Deposit spent · outcome unverified"}</span>
+    ${previous.receipt?`<a href="https://preprod.cardanoscan.io/transaction/${previous.receipt}" target="_blank" rel="noreferrer">View receipt ↗</a>`:""}</div>`:""
+  detail(t.title,`<section class="plan" data-parent="${p.hash}">${where}${depositState}
+    ${progressRows(p,true)}
+    <p class="booking-rule">Each time needs its own group of four. Both can fill if eight separate deposits cover the two groups.</p>
+    ${canJoin?`<fieldset class="time-choice"><legend>When can you go?</legend>
+      <div class="time-options">${choices.map(choice=>`<label><input type="radio" name="availability" value="${choice}"><span>${choiceLabel[choice]}</span></label>`).join("")}</div>
+      </fieldset>
+      <p class="choice-summary" aria-live="polite">Choose your availability to review one ${t.price} tADA deposit.</p>
+      <button class="primary" data-action="join" disabled>${connected?"Review "+t.price+" tADA deposit":"Connect wallet to join"}</button>`:""}
+    ${p.expired && !connected && (p.seats.length || p.slots.some(s=>s.open))?'<button class="secondary" data-action="wallet">Connect wallet to check recovery</button>':""}
+    <p class="close-time">Booking ${p.expired?"closed":"closes"} ${stamp(t.closes)}. You can reclaim an unspent deposit after that time with the wallet that funded it.</p>
+    <button class="quiet refresh-availability" data-action="refresh">Refresh availability</button>
+    <details><summary>On-chain references</summary><p>Venue · ${esc(p.venue)}</p>${p.slots.map(s=>`<p>${sessionName[s.slot]} · ${s.ref}</p>`).join("")}
+      ${p.seats.map(s=>`<p>${choiceLabel[choiceOf(s.choices)]} · ${s.ref}</p>`).join("")}</details></section>`, cover)
 }
+
+function updateChoice(plan) {
+  const choice=plan.querySelector("input[name=availability]:checked")?.value
+  const button=plan.querySelector('[data-action="join"]')
+  if (!button) return
+  button.disabled=!choice
+  if (!choice) return
+  const p=ledger?.plans.find(p=>p.hash===plan.dataset.parent)
+  if (!p) return
+  plan.querySelector(".choice-summary").textContent=choice==="either"?
+    `One ${p.terms.price} tADA deposit can book either time. Once it pays for one seat, the other group can’t use it.`:
+    `One ${p.terms.price} tADA deposit can book the ${choice} session only.`
+}
+
 function renderNetwork() {
   $("#network-state").textContent=networkState
   $("#settings").innerHTML=!ledger?"":ledger.policy?
@@ -130,11 +206,19 @@ function renderNetwork() {
     <a target="_blank" rel="noreferrer" href="https://preprod.cardanoscan.io/transaction/${r.hash}">${r.hash} ↗</a>
     ${r.consumed?`<details><summary>Consumed references</summary>${r.consumed.join("<br>")}</details>`:""}</div>`).join(""):
     ledger?"<p>No submissions.</p>":"<p>Waiting for ledger data.</p>"
+  const pending=$("#pending-receipt")
+  pending.hidden=!waiting
+  if (waiting) {
+    const link=pending.querySelector("a")
+    link.href="https://preprod.cardanoscan.io/transaction/"+waiting
+    link.textContent="View transaction "+short(waiting)+" ↗"
+  }
   $("#mode span").textContent="Cardano Preprod · Test ADA"+(networkState.startsWith("Checking") || ledger?"":" · Ledger unavailable")
 }
 async function refresh() {
   if (refreshing) return refreshing
   refreshing=(async()=>{
+    const before=JSON.stringify(ledger)
     try {
       const config=await call()
       ready=config.ready
@@ -144,13 +228,14 @@ async function refresh() {
       if (waiting && ledger.receipts.some(r=>r.hash===waiting && r.observed)) {
         message("Transaction output observed on Preprod · "+short(waiting))
         waiting=null
+        try { sessionStorage.removeItem("pact:pending-tx") } catch {}
       }
     } catch (error) {
       ledger=undefined
       networkState=error.message || "Couldn’t reach the local Preprod server."
     } finally {
       renderNetwork()
-      render()
+      if (JSON.stringify(ledger)!==before) render()
     }
   })()
   try { await refreshing } finally { refreshing=undefined }
@@ -214,7 +299,9 @@ function redrawPlan() {
   const p=ledger?.plans.find(p=>p.hash===plan.dataset.parent)
   if (!p) { $("#detail").close(); return }
   viewPlan(p)
-  for (const input of $("#detail").querySelectorAll("input")) input.checked=selected.includes(input.value)
+  const updated=$("#detail .plan")
+  for (const input of updated.querySelectorAll("input")) input.checked=selected.includes(input.value)
+  updateChoice(updated)
 }
 async function connect(button) {
   if (connecting) return
@@ -241,13 +328,17 @@ async function connect(button) {
   }
 }
 let connectionAttempt=0
-$("#wallet").addEventListener("close",()=>{connectionAttempt++})
-window.addEventListener("focus",()=>{if ($("#wallet").open && !connecting) renderWallet()})
+
 
 async function verify() {
   if (!connected) throw Error("Connect a Preprod wallet first.")
   try { await verifyAccount(connected.session,connected.addr) }
   catch (error) { disconnect(); throw error }
+}
+function hostPayout() {
+  const price=$("#create form").elements.price
+  $("#host-payout").textContent=price.value && price.validity.valid?
+    `For each group that settles, your wallet receives ${4*Number(price.value)} tADA from four seats plus its 3 tADA reserve. The protocol fee is 0 tADA.`:""
 }
 function create(p) {
   const form=$("#create form")
@@ -258,6 +349,7 @@ function create(p) {
     form.elements[key].value=new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,16)
   }
   if ($("#detail").open) $("#detail").close()
+  hostPayout()
   show("create")
 }
 async function prepare(data) {
@@ -268,7 +360,13 @@ async function prepare(data) {
   message("Checking wallet inputs on Preprod…")
   const utxos=await connected.session.getUtxos()
   review=await call({...data,address:connected.addr,utxos})
-  $("#summary").innerHTML=`<p>${esc(review.summary)}</p>
+  const plan=ledger.plans.find(p=>p.hash===data.parent)
+  const isJoin=data.action==="join" && plan
+  $("#review-title").textContent=isJoin?"Review your deposit":"Review on Preprod"
+  $("#summary").innerHTML=`${isJoin?`<div class="my-deposit"><b>${esc(plan.terms.title)} · ${plan.terms.price} tADA</b>
+    <span>${choiceLabel[choiceOf(data.choices)]} · One seat</span></div>
+    <p>${data.choices.length===2?"Either approved time can use this deposit once.":"Only the "+data.choices[0]+" group can use this deposit."} Four compatible deposits must settle together before ${stamp(plan.terms.closes)}.</p>
+    <details><summary>Verify transaction terms</summary><p>${esc(review.summary)}</p></details>`:`<p>${esc(review.summary)}</p>`}
     <p>Network fee <b>${money(review.fee)}</b><br>Collateral at risk on script failure <b>${money(review.collateral)}</b></p>
     ${review.outputs.map(o=>`<p><b>${o.change?"Change":"Output"} · ${money(o.lovelace)}</b><br>${esc(o.address)}</p>`).join("")}
     <details><summary>Unsigned transaction ID</summary>${review.hash}</details>`
@@ -282,6 +380,8 @@ async function sign() {
   const witnesses=await connected.session.signTx(draft.tx,true)
   await verify()
   waiting=draft.hash
+  try { sessionStorage.setItem("pact:pending-tx",waiting) } catch {}
+  renderNetwork()
   stopPolling=Date.now()+300000
   review=undefined
   for (const d of document.querySelectorAll("dialog[open]")) d.close()
@@ -307,59 +407,90 @@ function resetFilters() {
   $(".search input").value=""
   render()
 }
-document.addEventListener("click",async event=>{
-  const b=event.target.closest("button")
-  if (!b || signing) return
-  const {action, save, open, filter:category, use, provider}=b.dataset
-  if (provider!==undefined) return connect(b)
-  if (save) {
-    if (saved.has(save)) saved.delete(save)
-    else saved.add(save)
-    try { localStorage.setItem("pact:preprod:saved",JSON.stringify([...saved])) } catch {}
-    render()
-    document.querySelector('[data-save="'+save+'"]')?.focus({preventScroll:true})
-    return
+function start() {
+  try {
+    const hash=sessionStorage.getItem("pact:pending-tx")
+    if (hash && /^[0-9a-f]{64}$/.test(hash)) {
+      waiting=hash
+      stopPolling=Date.now()+300000
+      renderNetwork()
+    }
+  } catch {}
+  $("#wallet").addEventListener("close",()=>{connectionAttempt++})
+  window.addEventListener("focus",()=>{if ($("#wallet").open && !connecting) renderWallet()})
+  $("#detail").addEventListener("change",event=>{
+    if (event.target.name==="availability") updateChoice(event.target.closest(".plan"))
+  })
+  $("#create [name=price]").addEventListener("input",hostPayout)
+  document.addEventListener("click",async event=>{
+    const b=event.target.closest("button")
+    if (!b || signing) return
+    const {action, save, open, filter:category, use, provider}=b.dataset
+    if (provider!==undefined) return connect(b)
+    if (save) {
+      if (saved.has(save)) saved.delete(save)
+      else saved.add(save)
+      try { localStorage.setItem("pact:preprod:saved",JSON.stringify([...saved])) } catch {}
+      render()
+      document.querySelector('[data-save="'+save+'"]')?.focus({preventScroll:true})
+      return
+    }
+    if (category) { filter=category; render(); return }
+    if (open) return viewPlan(templatesAndPlans().find(p=>p.id===open))
+    if (use) return create(presets.find(p=>p.id===use))
+    if (action==="reset") return resetFilters()
+    if (action==="cancel") { b.closest("dialog").close(); return }
+    if (action==="wallet") return walletDialog()
+    if (action==="disconnect") { disconnect(); $("#wallet").close(); message("Wallet disconnected."); return }
+    if (action==="copy") {
+      try { await navigator.clipboard.writeText(connected.bech32); b.textContent="Copied" }
+      catch { message("Select and copy the address shown above.") }
+      return
+    }
+    if (action==="create") return create()
+    if (action==="network") { show("network"); return }
+    if (action==="refresh") {
+      b.disabled=true
+      b.textContent="Refreshing…"
+      try { await refresh(); redrawPlan() }
+      finally {
+        b.disabled=false
+        b.textContent=b.classList.contains("refresh-availability")?"Refresh availability":"Refresh ledger"
+      }
+      return
+    }
+    if (action==="help") return detail("How PACT works",'<h4>Choose your times</h4><p>Choose Early only, Late only, or Either time. One deposit can pay for one seat.</p><h4>Match four people</h4><p>Each session needs four compatible deposits. Both sessions can pay out if each has its own set of four. A flexible deposit can appear in only one payout.</p><h4>Book or recover</h4><p>If your deposit is still unspent after booking closes, use the same wallet to recover it. This pilot uses test ADA and does not reserve a real venue.</p><button class="primary" data-action="cancel">Got it</button>')
+    if (action==="sign") return transaction(sign)
+    if (["setup","settle","join","refund"].includes(action)) {
+      if (!connected) return walletDialog()
+      const plan=b.closest(".plan")
+      const choice=plan?.querySelector("input[name=availability]:checked")?.value
+      const choices=choice==="either"?["early","late"]:choice?[choice]:[]
+      if (action==="join" && !choices.length) return message("Choose your availability first.")
+      return transaction(()=>prepare({action,choices,parent:plan?.dataset.parent,target:b.dataset.target,slot:b.dataset.slot}))
+    }
+  })
+  $("#create form").onsubmit=event=>{
+    event.preventDefault()
+    const terms=Object.fromEntries(new FormData(event.target))
+    terms.price=Number(terms.price)
+    for (const k of ["early","late","closes"]) terms[k]=Date.parse(terms[k])
+    transaction(()=>prepare({action:"create",terms}))
   }
-  if (category) { filter=category; render(); return }
-  if (open) return viewPlan(templatesAndPlans().find(p=>p.id===open))
-  if (use) return create(presets.find(p=>p.id===use))
-  if (action==="reset") return resetFilters()
-  if (action==="cancel") { b.closest("dialog").close(); return }
-  if (action==="wallet") return walletDialog()
-  if (action==="disconnect") { disconnect(); $("#wallet").close(); message("Wallet disconnected."); return }
-  if (action==="copy") {
-    try { await navigator.clipboard.writeText(connected.bech32); b.textContent="Copied" }
-    catch { message("Select and copy the address shown above.") }
-    return
-  }
-  if (action==="create") return create()
-  if (action==="network") { show("network"); return }
-  if (action==="refresh") { await refresh(); redrawPlan(); return }
-  if (action==="help") return detail("How PACT works",'<h4>Choose your times</h4><p>Pick either session or both. One test ADA deposit covers one seat.</p><h4>Match four people</h4><p>When four people can attend the same time, anyone can review the group payout to the venue wallet.</p><h4>Book or recover</h4><p>If your deposit is still unspent after booking closes, use the same wallet to recover it. This pilot uses test ADA and does not reserve a real venue.</p><button class="primary" data-action="cancel">Got it</button>')
-  if (action==="sign") return transaction(sign)
-  if (["setup","settle","join","refund"].includes(action)) {
-    if (!connected) return walletDialog()
-    const plan=b.closest(".plan"), choices=plan?[...plan.querySelectorAll("input:checked")].map(i=>i.value):[]
-    if (action==="join" && !choices.length) return message("Select one or both session times.")
-    return transaction(()=>prepare({action,choices,parent:plan?.dataset.parent,target:b.dataset.target,slot:b.dataset.slot}))
-  }
-})
-$("#create form").onsubmit=event=>{
-  event.preventDefault()
-  const terms=Object.fromEntries(new FormData(event.target))
-  terms.price=Number(terms.price)
-  for (const k of ["early","late","closes"]) terms[k]=Date.parse(terms[k])
-  transaction(()=>prepare({action:"create",terms}))
+  for (const d of document.querySelectorAll("dialog")) d.addEventListener("cancel",event=>{if (signing) event.preventDefault()})
+  $("#review").addEventListener("close",()=>{review=undefined})
+  $(".search input").oninput=render
+  $(".sort select").onchange=render
+  window.addEventListener("hashchange",resetFilters)
+  $("#sky").innerHTML=panorama()
+  for (const el of document.querySelectorAll("[data-icon]")) el.innerHTML=icon(el.dataset.icon)
+  render()
+  refresh()
+  setInterval(()=>{
+    if (!document.hidden && !signing && !$("dialog[open]")) refresh()
+  },60000)
+  setInterval(()=>{
+    if (waiting && Date.now()<stopPolling && !signing && !document.hidden && !$("dialog[open]")) refresh()
+  },15000)
 }
-for (const d of document.querySelectorAll("dialog")) d.addEventListener("cancel",event=>{if (signing) event.preventDefault()})
-$("#review").addEventListener("close",()=>{review=undefined})
-$(".search input").oninput=render
-$(".sort select").onchange=render
-window.addEventListener("hashchange",resetFilters)
-$("#sky").innerHTML=panorama()
-for (const el of document.querySelectorAll("[data-icon]")) el.innerHTML=icon(el.dataset.icon)
-render()
-refresh()
-setInterval(()=>{
-  if (waiting && Date.now()<stopPolling && !signing && !document.hidden && !$("dialog[open]")) refresh()
-},15000)
+if (typeof document!=="undefined") start()

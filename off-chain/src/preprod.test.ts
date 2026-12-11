@@ -93,11 +93,15 @@ describe("Preprod interface",()=>{
       const after=(await app.status()).plans[0];
       expect(after.slots[0].joinable).toBe(false);
       expect(after.seats).toHaveLength(1);
+      expect(after.pastSeats).toHaveLength(4);
+      expect(after.pastSeats.every(s=>s.outcome==="settle" && s.session==="early")).toBe(true);
       const target=after.seats[0].ref;
       await expect(last("refund",{parent,target})).rejects.toThrow(/deadline/);
       vi.setSystemTime(closes+60000);
       await last("refund",{parent,target});
-      expect((await app.status()).plans[0].seats).toHaveLength(0);
+      const closed=(await app.status()).plans[0];
+      expect(closed.seats).toHaveLength(0);
+      expect(closed.pastSeats.filter(s=>s.outcome==="refund")).toHaveLength(1);
     }finally{rmSync(dir,{recursive:true,force:true});}
   },60000);
 });

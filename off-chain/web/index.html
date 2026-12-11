@@ -22,11 +22,12 @@
 </div></header>
 <main class="wrap">
 <div id="mode"><span>Cardano Preprod · Test ADA</span><button data-action="network">Network &amp; receipts</button></div>
+<div id="pending-receipt" role="status" hidden><b>Waiting for a Preprod receipt</b> <a target="_blank" rel="noreferrer"></a></div>
 <section id="hero">
 <div id="sky"></div>
 <div class="intro"><div class="eyebrow"><span data-icon="pin"></span> San Diego, CA</div>
 <h1>Make plans <em>that stick.</em></h1>
-<p>Pick the times that work for you. Commit one deposit in test ADA.<br>When four people match, your group can book.</p>
+<p>Choose the times you can make. One deposit covers one seat.<br>Each session can book when four deposits match.</p>
 <button class="quiet learn" data-action="help">How it works <span data-icon="arrow"></span></button></div>
 </section>
 <section aria-labelledby="heading">
@@ -75,7 +76,7 @@
 <button class="quiet" data-action="refresh">Refresh ledger</button></div></dialog>
 <p id="status" role="status"></p>
 <dialog id="create" aria-labelledby="create-title"><div class="content">
-<h2 id="create-title">Create a pact</h2><p>Offer two times, with four seats each.</p>
+<h2 id="create-title">Create a pact</h2><p>Offer two independent sessions with four seats each. A participant can join either time with one deposit.</p>
 <form>
 <label>Activity<input required maxlength="64" name="title" placeholder="Pickleball Doubles"></label>
 <label>Location<input required maxlength="64" name="place" placeholder="Balboa Park"></label>
@@ -84,7 +85,8 @@
 <label>First session · local time<input name="early" type="datetime-local" required></label>
 <label>Second session<input name="late" type="datetime-local" required></label>
 <label>Close bookings<input name="closes" type="datetime-local" required></label>
-<p>Lock 6 tADA in two reserves. The connected wallet receives payments. Keep it available for recovery.</p>
+<p>You’ll lock 3 tADA for each session, 6 tADA total. You can recover an unused reserve after booking closes.</p>
+<p class="host-payout" id="host-payout" aria-live="polite"></p>
 <button class="primary">Review reserves</button>
 <button type="button" class="secondary" data-action="cancel">Cancel</button>
 </form></div></dialog>
