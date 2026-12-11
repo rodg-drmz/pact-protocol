@@ -18,5 +18,6 @@ COPY --from=build /app/off-chain/package.json ./
 COPY --from=build /app/off-chain/node_modules ./node_modules
 COPY --from=build /app/off-chain/dist ./dist
 COPY --from=build /app/off-chain/web ./web
+COPY --from=build /app/off-chain/scripts/start-hosted.mjs ./scripts/start-hosted.mjs
 ENV NODE_ENV=production CARDANO_NETWORK=preprod PLEDGE_BIND_ADDRESS=0.0.0.0 PLEDGE_DATA_DIR=/data/preprod PORT=8080
-CMD ["node","dist/web.js"]
+CMD ["node","scripts/start-hosted.mjs"]
