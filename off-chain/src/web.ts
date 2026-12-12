@@ -1,4 +1,4 @@
-import {chainApi,inviteTerms,publicOrigin,verification} from "./chain-api.js";
+import {chainApi,inviteTerms,publicOrigin,sharedInvite,sharedPilotOrigin,verification} from "./chain-api.js";
 import {categoryImages,invitePage} from "./invite.js";
 import {protectionPage} from "./protection.js";
 import {createServer} from "node:http";
@@ -51,7 +51,8 @@ createServer(async(req,res)=>{
     if(name.startsWith("invite/")){
       const hash=name.slice(7).toLowerCase();
       try{
-        const invite=/^[a-f0-9]{64}$/.test(hash)?inviteTerms(hash):undefined;
+        let invite=/^[a-f0-9]{64}$/.test(hash)?inviteTerms(hash):undefined;
+        if(!invite && local && sharedPilotOrigin && /^[a-f0-9]{64}$/.test(hash))invite=await sharedInvite(hash);
         if(invite===null){res.writeHead(503).end("The Preprod coordinator is unavailable. Try again shortly.");return;}
         if(!invite){res.writeHead(404).end('Pledge invite unavailable. Check the link with the host or <a href="/pledge/#discover">discover pledges</a>.');return;}
         html=invitePage(html,invite,new URL("/pledge/invite/"+hash,origin));

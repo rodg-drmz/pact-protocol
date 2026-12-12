@@ -8,7 +8,7 @@ const seed=process.env.PLEDGE_INITIAL_REGISTRY
 if (seed) {
   const records=JSON.parse(seed)
   const directory=process.env.PLEDGE_DATA_DIR
-  const actions=new Set(["setup","create","join","settle","refund","fundFees","collectFees"])
+  const actions=new Set(["setup","create","join","settle","refund","fundFees","collectFees","meetupCreate","meetupJoin","meetupCancel","meetupReturn","meetupConfirm"])
   const validHash=value=>typeof value==="string" && /^[a-f0-9]{64}$/.test(value)
   if (!directory || !Array.isArray(records) || !records.length ||
       !records.every(e=>e && validHash(e.hash) && actions.has(e.action) && e.observed && Array.isArray(e.proof) &&

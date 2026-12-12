@@ -9,6 +9,8 @@ import { bundledBlueprint, findValidator, hasBundledBlueprint, LANGUAGE_VERSION 
 import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
 import type { BuiltTx } from "@meshsdk/core";
 
+import { buildMeetup, type MeetupEvent } from "./meetup.js";
+import {scriptFor} from "./preprod.js";
 import { chainTime, launchSettings, ProtocolSettings } from "./settings.js";
 
 // The strict integration run supplies a live Yaci indexer and a compiled blueprint.
@@ -188,11 +190,40 @@ async function poll<T>(
     expect(paid.find(u => u.output.address === recipient)?.output.amount)
       .toMatchObject([{ unit: "lovelace", quantity: "23000000" }]);
 
+    // Use the very same Meetup builders as the public coordinator, with the devnet slot mapping.
+    const meetupScript=scriptFor(launch.deployment,100,"meetup");
+    const meetupEscrow=builder.scriptAddress(meetupScript);
+    const meetupNow=await chainTime(provider);
+    const meetupTerms={kind:"meetup" as const,title:"Group Meetup",place:"Park",category:"Learning",price:5,
+      threshold:"attendance" as const,capacity:30,target:20,closes:meetupNow+900000,confirmBy:meetupNow+1800000,early:meetupNow+3600000};
+    const pureInputs=async(addr:string)=>(await provider.fetchAddressUTxOs(addr)).filter(u=>
+      u.output.amount.length===1 && u.output.amount[0].unit==="lovelace").sort((a,b)=>Number(BigInt(b.output.amount[0].quantity)-BigInt(a.output.amount[0].quantity)));
+    const common={network,provider,deployment:launch.deployment,treasury:address,script:meetupScript,escrow:meetupEscrow,
+      terms:meetupTerms,balancePending:false,records:[],live:new Map<string,UTxO>()};
+    const start=await buildMeetup({...common,now:meetupNow,action:"meetupCreate",wallet,address,eligible:await pureInputs(address)});
+    const opened=await send(start.built);
+    const markerOutput=opened.find(u=>u.output.amount.some(a=>a.unit===start.event.unit))!;
+    const launchEvent:MeetupEvent={...start.event,action:"meetupCreate",hash:start.built.txHash,address,proof:[markerOutput.input],observed:meetupNow};
+    await send(await builder.build([output({address:recipient,value:{lovelace:10_000_000n}}),
+      output({address:recipient,value:{lovelace:8_000_000n}})],{payer:wallet}));
+    const liveMarker=(u:UTxO)=>new Map([[u.input.txHash+"#"+u.input.outputIndex,u]]);
+    const joined=await buildMeetup({...common,now:await chainTime(provider),action:"meetupJoin",wallet:venue,address:recipient,
+      eligible:await pureInputs(recipient),quantity:2,plan:launchEvent,live:liveMarker(markerOutput)});
+    const funded=(await send(joined.built)).find(u=>u.output.amount.some(a=>a.unit===start.event.unit))!;
+    expect(funded.output.amount.find(a=>a.unit==="lovelace")?.quantity).toBe("13000000");
+
     const proposal = await settings.proposePaused(true);
     await send(proposal.built);
     await waitUntil(provider, proposal.applyAfter);
     await send(await settings.apply());
     expect((await settings.read()).paused).toBe(true);
+    const cancellation=await buildMeetup({...common,now:await chainTime(provider),action:"meetupCancel",wallet,address,
+      eligible:await pureInputs(address),plan:launchEvent,live:liveMarker(funded)});
+    const returned=await send(cancellation.built);
+    expect(returned.some(u=>u.output.address===recipient && u.output.amount[0].quantity==="10000000")).toBe(true);
+    expect(returned.some(u=>u.output.address===address && u.output.amount[0].quantity==="3000000")).toBe(true);
+    console.log("Meetup cancellation returned the guest deposit and host reserve during a Settings pause.");
+
     await waitUntil(provider, expiry);
     const recovered = await send(await builder.build([
       spend.plutus({ utxo: seats[4], script, redeemer: { data: mConStr1([]) } }),

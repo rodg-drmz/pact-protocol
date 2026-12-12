@@ -12,9 +12,9 @@ function referenceRow(label: string, kind: "address" | "tokenPolicy", value: str
 export function protectionPage(shell: string, refs: References, revision?: string) {
   const source = revision && /^[0-9a-f]{40}$/.test(revision) ? repo + "/tree/" + revision : repo;
   const title = "How your pledge is protected";
-  const description = "Your deposit can pay for a session you chose. If it stays unused through the deadline, you can reclaim it from your wallet.";
+  const description = "See what your pledge can pay for and how your funds return if the plan falls through.";
   const identifiers = refs ? `<dl class="proof-ids">
-      ${referenceRow("Contract address", "address", refs.contract)}
+      ${referenceRow("Flexible-date contract", "address", refs.contract)}
       ${referenceRow("Settings token policy", "tokenPolicy", refs.policy)}
       ${referenceRow("Settings address", "address", refs.settings)}
     </dl>` : '<p class="proof-unavailable">Preprod contract references are currently unavailable.</p>';
@@ -29,15 +29,15 @@ export function protectionPage(shell: string, refs: References, revision?: strin
       <ul class="process-steps" role="list" aria-label="Deposit rules">
         <li><span class="step-icon" data-icon="group" aria-hidden="true"></span><div>
           <h2>You choose when you can go</h2>
-          <p>Pledge for one time or either time. Each deposit can pay for one session. Choose “Keep our seats together” and all your seats must fit in the same session.</p>
+          <p>For a Meetup, reserve seats on one date or sponsor without attending. For flexible plans, choose one time or either time. Each deposit can pay for one session. Choose “Keep our seats together” and all your seats must fit in the same session.</p>
         </div></li>
         <li><span class="step-icon" data-icon="settlement" aria-hidden="true"></span><div>
-          <h2>A full group can pay the host</h2>
-          <p>All seats must be covered before the deadline. Pledge takes 1% of a successful payout. The host receives the rest, gets the session reserve back, and handles the booking and any later refunds.</p>
+          <h2>The host gets paid when the plan qualifies</h2>
+          <p>Flexible sessions need a full group. Meetup hosts confirm after registration closes if the attendance or funding goal was met. Pledge takes 1% of a successful payout. The host receives the rest, gets the session reserve back, and handles the booking and any later refunds.</p>
         </div></li>
         <li><span class="step-icon" data-icon="calendar" aria-hidden="true"></span><div>
-          <h2>You can reclaim an unused deposit</h2>
-          <p>After the deadline, open <a href="/pledge/#mine">My pledges</a> and sign with the wallet you used. You can recover the full deposit even if payouts are paused. Only the network fee applies.</p>
+          <h2>How refunds reach your wallet</h2>
+          <p>If a Meetup host cancels before payout, the transaction returns every seat pledge and sponsorship. Anyone can trigger returns after a missed goal or confirmation deadline. For flexible plans, claim your unused deposit from <a href="/pledge/#mine">My pledges</a> after expiry.</p>
         </div></li>
       </ul>
     </div>

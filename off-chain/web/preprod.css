@@ -393,3 +393,15 @@ body[data-page="protection"] :is(#hero,#process,#catalog) {display:none}
   .protection-intro h1 {max-width: 14ch}
   .protection-verify {gap: 12px}
 }
+
+#create [hidden] {display:none}
+.meetup-progress {display:grid;gap:7px;margin:16px 0}
+.meetup-progress>div,.meetup-contribution {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px}
+.meetup-progress span,.meetup-progress small {color:var(--muted);font-size:13px}
+.meetup-progress progress {width:100%;height:6px;border:0;border-radius:4px;overflow:hidden;background:#392e44;accent-color:var(--accent)}
+.meetup-progress progress::-webkit-progress-bar {background:#392e44}
+.meetup-progress progress::-webkit-progress-value {background:var(--accent)}
+.meetup-detail > :is(button,a) {margin:5px 10px 5px 0}
+.meetup-contribution {margin:16px 0;align-items:end}
+.meetup-contribution label {display:grid;gap:5px}
+.meetup-contribution input {width:9rem}

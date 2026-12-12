@@ -2,11 +2,19 @@
 
 **Pick what works. Pledge once.** Share an invite with friends and back the options you’d attend with a single deposit. Cardano’s eUTXO model lets that deposit pay for one place in a group you chose.
 
-Hosts choose 2–12 seats per session. For example, a group wants to book two four-person sessions. Three people can make only the early session, three can make only the late one, and two can attend either. Pledge aims to fill both sessions using eight deposits. Each flexible participant pays once.
+Flexible-date hosts choose 2–12 seats per session. For example, a group wants to book two four-person sessions. Three people can make only the early session, three can make only the late one, and two can attend either. Pledge aims to fill both sessions using eight deposits. Each flexible participant pays once.
 
 **Team** — DRMZ · Rodrigo Gomez ([@rodg-drmz](https://github.com/rodg-drmz))
 
-The Preprod landing page uses the React Bits Pro Arclight light field in licensed builds. Extract the Arclight project into `off-chain/.private/` so it contains `arclight/components/light-field.tsx`, then run `npm run build --prefix off-chain`. The template source and compiled bundle are git-ignored. A public checkout uses a static violet background and the same live pledge window.
+Both pilots use the same default presentation. An independent licensed build can enable the React Bits Pro Arclight light field with `PLEDGE_LICENSED_ARCLIGHT=1`. Extract the Arclight project into `off-chain/.private/` so it contains `arclight/components/light-field.tsx`, then run `npm run build --prefix off-chain`. The template source and compiled bundle are git-ignored. A public checkout uses a static violet background and the same live pledge window.
+
+## Host a single-date Meetup
+
+Choose **Discover pledges → San Diego Meetup → Create this pledge**, or select **Single-date Meetup** when creating a pledge. Set one date, a seat price, a capacity of up to 30 and either a minimum attendance or a gross funding goal. Publish the registration and confirmation deadlines with the invite. Seat pledges cover a whole party. Up to ten additional sponsorship pledges can support the event without reserving seats.
+
+After registration closes, the host can confirm a qualifying event for a 1% protocol fee. A host cancellation before payout returns all contributions and the 3 tADA reserve in one signed transaction. Anyone can trigger the same returns after a missed goal or an expired confirmation window. The submitting wallet pays the network fee. The protocol cannot reverse a completed host payout.
+
+For a loopback preview that shares the hosted pilot’s invites, availability and wallet reviews, set `PLEDGE_SHARED_PILOT_ORIGIN` in the ignored local environment to its HTTPS origin. The original zero-fee archive and its recovery remain local. Independent checkouts default to their own coordinator.
 
 ## Try Pledge
 

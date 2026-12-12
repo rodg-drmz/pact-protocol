@@ -3,7 +3,7 @@ import {existsSync} from "node:fs"
 import {resolve} from "node:path"
 
 const template = resolve(".private/arclight")
-const licensed = existsSync(resolve(template, "components/light-field.tsx"))
+const licensed = process.env.PLEDGE_LICENSED_ARCLIGHT === "1" && existsSync(resolve(template, "components/light-field.tsx"))
 const imports = ['import "./web/brand-fonts.js"', 'import "./web/photos.js"', 'import "./web/preprod-app.js"']
 if (licensed) imports.push('import "./web/arclight-stage.jsx"')
 

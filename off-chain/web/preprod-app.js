@@ -1,3 +1,4 @@
+import {meetupTemplate,isMeetup,meetupDetails,meetupProgress,updateMeetupForm} from "./meetups.js"
 import {defaultCapacity, minCapacity, maxCapacity} from "../src/match.ts"
 import {sessionPayout} from "../src/plans.ts"
 import {initExamples, selectExample} from "./examples.js"
@@ -72,12 +73,13 @@ async function call(data) {
   return result
 }
 
-const templatesAndPlans = () => [...(ledger?.plans || []).map(p=>({...p,id:p.hash})), ...presets]
-const userOwns = p => connected && !p.template && (p.venue===connected.bech32 || [...p.seats,...(p.pastSeats||[])].some(s=>s.owner===connected.addr.slice(2,58)))
+const activities = () => [...(ledger?.plans??[]), ...(ledger?.meetups??[])]
+const templatesAndPlans = () => [...activities().map(p=>({...p,id:p.hash})), meetupTemplate, ...presets]
+const userOwns = p => connected && !p.template && (p.venue===connected.bech32 || (isMeetup(p)?p.entries.some(e=>e.address===connected.bech32):[...p.seats,...(p.pastSeats||[])].some(s=>s.owner===connected.addr.slice(2,58))))
 const isPlanLink = hash => /^#(?:invite|relaunch)\//.test(hash)
 const tab = () => document.body.dataset.page==="protection"?"protection":isPlanLink(location.hash)?"discover":
   ({"#how":"how","#discover":"discover","#mine":"mine","#saved":"saved"}[location.hash] || "how")
-const seatCount = p => (p.seats??[]).reduce((sum,s)=>sum+(s.quantity??1),0)
+const seatCount = p => isMeetup(p)?(p.seats??0):(p.seats??[]).reduce((sum,s)=>sum+(s.quantity??1),0)
 const seatLabel = n => n===1?"1 seat":n+" seats"
 
 const sessionName = {early:"Early", late:"Late"}
@@ -85,7 +87,7 @@ const choiceLabel = {early:"Early only",late:"Late only",either:"Either time"}
 const choiceOf = choices => choices.length===2 ? "either" : choices[0]
 
 function livePlan() {
-  const open=ledger?.plans.filter(p=>p.feeBps===100 && !p.expired && p.terms.closes>Date.now() && p.slots.some(s=>s.joinable)) || []
+  const open=activities().filter(p=>isMeetup(p)?p.phase==="open":p.feeBps===100 && !p.expired && p.terms.closes>Date.now() && p.slots.some(s=>s.joinable))
   return open.find(p=>p.terms.title==="Sunset Sailing") || open[0]
 }
 
@@ -152,6 +154,7 @@ export function sessionProgress(plan, receipts=[]) {
 }
 
 function progressRows(p,full=false) {
+  if (isMeetup(p)) return meetupProgress(p)
   const {sessions,flexible,capacity}=sessionProgress(p,ledger?.receipts)
   const mine=p.seats.filter(s=>s.owner===connected?.addr.slice(2,58))
   return `<div class="session-progress">${sessions.map(s=>{
@@ -170,16 +173,16 @@ function progressRows(p,full=false) {
 
 function card(p,featured=false) {
   const {title, category, place, price, early, late}=p.terms
-  const dateText=p.template?"Choose two session times":day(early)+(day(early)===day(late)?"":" / "+day(late))
-  const accepting=!p.template && !p.expired && p.feeBps===100 && p.slots.some(s=>s.joinable)
-  const hasDeposit=!p.template && connected && p.seats.some(s=>s.owner===connected.addr.slice(2,58))
-  const closedLabel=p.expired && hasDeposit?"Recover my deposit":p.expired?"View result & recovery":"View sessions"
+  const dateText=isMeetup(p)?(p.template?"Choose one Meetup date":stamp(early)):p.template?"Choose two session times":day(early)+(day(early)===day(late)?"":" / "+day(late))
+  const accepting=!p.template && (isMeetup(p)?p.phase==="open":!p.expired && p.feeBps===100 && p.slots.some(s=>s.joinable))
+  const hasDeposit=!p.template && !isMeetup(p) && connected && p.seats.some(s=>s.owner===connected.addr.slice(2,58))
+  const closedLabel=isMeetup(p)?"View Meetup":p.expired && hasDeposit?"Recover my deposit":p.expired?"View result & recovery":"View sessions"
   return `<article class="${featured?"featured-pledge":""}">
     <div class="cover">${coverPhoto(category)}<span class="badge">${p.template?"Template":p.feeBps===100?"Preprod pledge":"Previous pilot"} · ${esc(category)}</span>
       <button class="save" data-save="${p.id}" aria-label="Save ${esc(title)}" aria-pressed="${saved.has(p.id)}">${icon("bookmark")}</button></div>
     <div class="info"><div class="row"><h3><button data-open="${p.id}">${esc(title)}</button></h3><strong>${price} <small>tADA / seat</small></strong></div>
     <p>${icon("pin")}${esc(place)}</p><p>${icon("calendar")}${dateText}</p>
-    ${p.template?'<div class="foot">'+icon("group")+'Host this activity'+icon("arrow")+'</div>':progressRows(p)+`<div class="view-sessions">${accepting?`<button class="invite-action" data-invite="${p.hash}">Share invite</button><span>View sessions ${icon("arrow")}</span>`:`<button class="invite-action" data-open="${p.hash}">${closedLabel} ${icon("arrow")}</button>`}</div>`}
+    ${p.template?'<div class="foot">'+icon("group")+'Host this activity'+icon("arrow")+'</div>':progressRows(p)+`<div class="view-sessions">${accepting?`<button class="invite-action" data-invite="${p.hash}">Share invite</button><span>${isMeetup(p)?"View Meetup":"View sessions"} ${icon("arrow")}</span>`:`<button class="invite-action" data-open="${p.hash}">${closedLabel} ${icon("arrow")}</button>`}</div>`}
     </div></article>`
 }
 function render() {
@@ -234,7 +237,7 @@ function showShareInvite(plan) {
   invite.querySelector("summary").focus()
 }
 function inviteControls(pledge) {
-  const url=new URL("/pledge/invite/"+pledge.hash,location.origin)
+  const url=new URL("/pledge/invite/"+pledge.hash,ledger?.shareOrigin||location.origin)
   const local=["localhost","127.0.0.1","[::1]"].includes(url.hostname)
   return `<details class="invite"><summary>Share invite</summary>
     <p>${local?"This preview runs on your device. This link reopens the pledge here. Inviting someone on another device requires a public Pledge URL.":"Send this link in a message or add it to your event page. Guests can see the pledge before connecting a wallet."}</p>
@@ -254,7 +257,7 @@ async function openInvite() {
   detail(relaunch?"Opening your replacement draft":"Opening your invite",'<p role="status">Checking the pledge and its available sessions on Preprod…</p>')
   await refresh()
   if (location.hash!==hash || !$("#detail").open) return
-  const p=ledger?.plans.find(p=>p.hash===id.toLowerCase())
+  const p=activities().find(p=>p.hash===id.toLowerCase())
   if (p && relaunch) {
     history.replaceState(null,"",location.pathname+location.search+"#discover")
     return create(p)
@@ -287,10 +290,11 @@ function viewPlan(p) {
   const cover='<div class="banner">'+coverPhoto(t.category)+'</div>'
   const where=`<p class="location">${icon("pin")}${esc(t.place)} · ${t.price} tADA per seat</p>`
   if (p.template) {
-    detail(t.title, where+`<p>Activity template. Pick two times and publish your own pledge on Preprod.</p>
+    detail(t.title, where+`<p>${isMeetup(p)?"Host one Meetup for up to 30 guests. Set an attendance minimum or a funding goal and accept sponsorships.":"Pick two times and publish your own pledge on Preprod."}</p>
       <button class="primary" data-use="${p.id}">Create this pledge</button>`,cover)
     return
   }
+  if (isMeetup(p)) { detail(t.title,meetupDetails(p,connected,{esc,stamp,inviteControls,contract:ledger?.meetupEscrow}),cover); return }
   const owner=connected?.addr.slice(2,58)
   const mine=p.seats.filter(s=>s.owner===owner)
   const previous=(p.pastSeats??[]).filter(s=>s.owner===owner)
@@ -334,7 +338,7 @@ function viewPlan(p) {
 
 function updateChoice(plan) {
   const button=plan.querySelector('[data-action="join"]')
-  const p=ledger?.plans.find(p=>p.hash===plan.dataset.parent)
+  const p=activities().find(p=>p.hash===plan.dataset.parent)
   if (!button || !p) return
   const quantity=Number(plan.querySelector('[name=quantity]')?.value??1)
   const together=plan.querySelector('[name=together]')?.checked??true
@@ -377,7 +381,7 @@ function renderNetwork() {
     const administration=connected?.bech32===ledger.treasury
     const accounts=Object.entries(ledger.feeAccounts??{fixed:ledger.feeBalance})
     const controls=accounts.map(([contract,balance])=>{
-      const label={party:"New pledges · party seats",bundled:"Earlier single-seat pledges",fixed:"Earlier four-seat pledges",sized:"Earlier variable-size pledges"}[contract]
+      const label={meetup:"Single-date Meetups",party:"New pledges · party seats",bundled:"Earlier single-seat pledges",fixed:"Earlier four-seat pledges",sized:"Earlier variable-size pledges"}[contract]
       const collect=balance!==null && Number(balance)>0
       const action=collect?"collectFees":"fundFees"
       return `<p><b>${label}</b> · ${balance===null?"Fee balance unopened":money(balance)+" in fees"}</p>
@@ -403,7 +407,7 @@ async function refresh() {
       ready=config.ready
       if (!ready) throw Error(config.reason)
       ledger=await call({action:"status"})
-      networkState=ledger.feeBps===100?"Connected through Demeter.":restartNotice
+      networkState=ledger.sharedUnavailable?"The shared pilot is unavailable. Local pilot recovery is available.":ledger.feeBps===100?"Connected through Demeter.":restartNotice
       if (waiting && ledger.receipts.some(r=>r.hash===waiting && r.observed)) {
         message("Transaction output observed on Preprod · "+short(waiting))
         waiting=null
@@ -495,9 +499,17 @@ function redrawPlan() {
   const choice=plan.querySelector("[name=availability]:checked")?.value
   const quantity=plan.querySelector("[name=quantity]")?.value
   const together=plan.querySelector("[name=together]")?.checked
-  const p=ledger?.plans.find(p=>p.hash===plan.dataset.parent)
+  const support=plan.querySelector("[name=support]")?.value
+  const p=activities().find(p=>p.hash===plan.dataset.parent)
   if (!p) { $("#detail").close(); return }
   viewPlan(p)
+  if(isMeetup(p)) {
+    const newQuantity=$("#detail [name=quantity]")
+    if(newQuantity && quantity && [...newQuantity.options].some(o=>o.value===quantity))newQuantity.value=quantity
+    const newSupport=$("#detail [name=support]")
+    if(newSupport && support)newSupport.value=support
+    return
+  }
   const updated=$("#detail .plan")
   const count=updated.querySelector("[name=quantity]")
   if (count && quantity) {
@@ -578,7 +590,14 @@ function hostPayout() {
   const hint=$("#create-connection")
   hint.hidden=!ledger || ledger.feeBps===100
   hint.textContent=hint.hidden?"":restartNotice
-  const price=$("#create form").elements.price
+  const form=$("#create form")
+  if(form.elements.kind.value==="meetup"){
+    const e=form.elements, threshold=e.threshold.value==="attendance"?"seats":"tADA"
+    $("#host-payout").textContent=`Goal: ${e.target.value} ${threshold}. Capacity: ${e.capacity.value} seats. The host receives 99% of seat pledges and sponsorships on confirmation, plus the reserve.`
+    $("#fee-estimate").textContent=ledger?.treasury===connected?.bech32 && ledger?.feeAccounts?.meetup===null?"The Settings wallet also opens the reusable 2 tADA Meetup fee balance.":""
+    return
+  }
+  const price=form.elements.price
   const seats=$("#create form").elements.capacity
   const capacity=Number(seats.value)
   $("#host-payout").textContent=price.value && price.validity.valid && seats.validity.valid?payoutCopy(Number(price.value),capacity):""
@@ -590,13 +609,16 @@ function create(p) {
   const form=$("#create form")
   form.reset()
   if (p) for (const key of ["title","place","category","price"]) form.elements[key].value=p.terms[key]
+  const meetup=isMeetup(p)
+  form.elements.kind.value=meetup?"meetup":"flexible"
   form.elements.capacity.value=p?.terms.capacity??defaultCapacity
+  updateMeetupForm(form)
   const replacement=!!p?.hash
   $("#replacement-terms").hidden=!replacement
   const now=Date.now()
   const closes=now+(replacement?15*60000:24*3600000)
   const keepTimes=replacement && p.terms.early>closes && p.terms.late>p.terms.early
-  for (const [key,time] of [["closes",closes],["early",keepTimes?p.terms.early:now+48*3600000],["late",keepTimes?p.terms.late:now+51*3600000]]) {
+  for (const [key,time] of [["closes",closes],["confirmBy",closes+6*3600000],["early",keepTimes?p.terms.early:now+48*3600000],["late",keepTimes?p.terms.late:now+51*3600000]]) {
     const date=new Date(Math.ceil(time/60000)*60000)
     form.elements[key].value=new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,16)
   }
@@ -623,7 +645,7 @@ async function prepare(data) {
   catch (error) {
     const api=account.session
     const collateralApi=typeof api.getCollateral==="function"?api:api.experimental
-    if (data.action!=="refund" || !error.collateralAmount || typeof collateralApi?.getCollateral!=="function") throw error
+    if (!error.collateralAmount || typeof collateralApi?.getCollateral!=="function") throw error
     checkCurrentWallet(account)
     message("Checking the collateral reserved by your wallet…")
     const collateralUtxos=await collateralApi.getCollateral({amount:error.collateralAmount})
@@ -633,9 +655,10 @@ async function prepare(data) {
   }
   checkCurrentWallet(account)
   review=draft
-  const plan=ledger.plans.find(p=>p.hash===data.parent)
+  const plan=activities().find(p=>p.hash===data.parent)
   const isJoin=data.action==="join" && plan
-  $("#review-title").textContent=isJoin?"Review your deposit":data.action==="create"?"Review reserves for "+data.terms.title:data.action==="settle"?"Review the host payout":data.action==="refund"?"Review your recovery":"Review on Preprod"
+  const meetupTitles={meetupCreate:"Review Meetup launch",meetupJoin:data.quantity===0?"Review sponsorship":"Review seat pledge",meetupCancel:"Cancel Meetup and refund everyone?",meetupReturn:"Review refunds to everyone",meetupConfirm:"Confirm Meetup and pay the host?"}
+  $("#review-title").textContent=meetupTitles[data.action]??(isJoin?"Review your deposit":data.action==="create"?"Review reserves for "+data.terms.title:data.action==="settle"?"Review the host payout":data.action==="refund"?"Review your recovery":"Review on Preprod")
   $("#summary").innerHTML=`${isJoin?`<div class="my-deposit"><b>${esc(plan.terms.title)} · ${data.quantity*plan.terms.price} tADA</b>
     <span>${choiceLabel[choiceOf(data.choices)]} · ${seatLabel(data.quantity)}${data.quantity>1?(data.together?" together":" · may be assigned separately"):""}</span></div>
     <p>${data.quantity>1?(data.together?"Your whole party must go to the same session.":"Each seat can settle independently."):"This deposit can pay for one seat."} A session needs all ${plan.terms.capacity??defaultCapacity} seats funded before ${stamp(plan.terms.closes)}. The host then arranges the booking. You can reclaim any unused deposits after the deadline.</p>
@@ -721,8 +744,20 @@ function start() {
   const capacityInput=$("#create [name=capacity]")
   capacityInput.min=minCapacity
   capacityInput.max=maxCapacity
-  capacityInput.addEventListener("input",hostPayout)
-  $("#create [name=price]").addEventListener("input",hostPayout)
+  const createForm=$("#create form")
+  createForm.addEventListener("input",event=>{
+    if(event.target.name==="threshold") createForm.elements.target.value=event.target.value==="attendance"?Math.min(20,Number(capacityInput.value)):200
+    updateMeetupForm(createForm,event.target.name==="kind")
+    hostPayout()
+  })
+  $("#detail").addEventListener("submit",event=>{
+    const form=event.target.closest("[data-contribution]")
+    if(!form) return
+    event.preventDefault()
+    const sponsor=form.dataset.contribution==="sponsor"
+    transaction(()=>prepare({action:"meetupJoin",parent:form.closest(".plan").dataset.parent,
+      quantity:sponsor?0:Number(form.elements.quantity.value),support:sponsor?Number(form.elements.support.value):undefined}))
+  })
   document.addEventListener("click",async event=>{
     const b=event.target.closest("button")
     if (!b || signing) return
@@ -738,18 +773,18 @@ function start() {
     }
     if (category) { filter=category; render(); return }
     if (b.dataset.invite) {
-      const p=ledger?.plans.find(plan=>plan.hash===b.dataset.invite)
+      const p=activities().find(plan=>plan.hash===b.dataset.invite)
       if (p) showShareInvite(p)
       return
     }
     if (open) return viewPlan(templatesAndPlans().find(p=>p.id===open))
-    if (use) return create(presets.find(p=>p.id===use))
+    if (use) return create([meetupTemplate,...presets].find(p=>p.id===use))
     if (action==="retry-invite") return openInvite()
     if (action==="copy-invite" || action==="share-invite") {
       const input=b.closest(".invite").querySelector("input")
       if (action==="share-invite") {
         const title=$("#detail-title").textContent
-        try { await navigator.share({title,text:`Join me for ${title}. Pick any time you can make and pledge once.`,url:input.value}); return }
+        try { await navigator.share({title,text:`Join me for ${title}. See the event details and pledge your support.`,url:input.value}); return }
         catch (error) { if (error.name==="AbortError") return }
       }
       try { await navigator.clipboard.writeText(input.value); message("Invite link copied.") }
@@ -771,7 +806,7 @@ function start() {
       catch { message("Select and copy the address shown above.") }
       return
     }
-    if (b.dataset.relaunch) return create(ledger?.plans.find(plan=>plan.hash===b.dataset.relaunch))
+    if (b.dataset.relaunch) return create(activities().find(plan=>plan.hash===b.dataset.relaunch))
     if (action==="create") return create()
     if (action==="network") { renderNetwork(); show("network"); return }
     if (action==="refresh") {
@@ -785,7 +820,7 @@ function start() {
       return
     }
     if (action==="sign") return transaction(sign)
-    if (["setup","settle","join","refund","fundFees","collectFees"].includes(action)) {
+    if (["setup","settle","join","refund","fundFees","collectFees","meetupCancel","meetupReturn","meetupConfirm"].includes(action)) {
       if (!connected) return walletDialog()
       const plan=b.closest(".plan")
       const choice=plan?.querySelector("input[name=availability]:checked")?.value
@@ -801,8 +836,11 @@ function start() {
     const terms=Object.fromEntries(new FormData(event.target))
     terms.price=Number(terms.price)
     terms.capacity=Number(terms.capacity)
-    for (const k of ["early","late","closes"]) terms[k]=Date.parse(terms[k])
-    transaction(()=>prepare({action:"create",terms}))
+    for (const k of ["early","late","closes","confirmBy"]) if(k in terms) terms[k]=Date.parse(terms[k])
+    if(terms.kind==="meetup"){
+      terms.target=Number(terms.target)
+      transaction(()=>prepare({action:"meetupCreate",meetupTerms:terms}))
+    } else transaction(()=>prepare({action:"create",terms}))
   }
   for (const d of document.querySelectorAll("dialog")) d.addEventListener("cancel",event=>{if (signing) event.preventDefault()})
   $("#review").addEventListener("close",()=>{review=undefined})

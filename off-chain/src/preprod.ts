@@ -8,6 +8,9 @@ import {defaultCapacity,minCapacity,maxCapacity,validCapacity,matchSessions,open
 import {createPlan} from "./plans.js";
 import {chainTime,launchSettings,ProtocolSettings,settingsRefFor,type SettingsDeployment} from "./settings.js";
 
+import {buildMeetup,isMeetupAction,meetupView,UserError,type MeetupAction,type MeetupTerms,type MeetupEvent} from "./meetup.js";
+export {UserError};
+
 const slots:Session[]=["early","late"];
 const reserve=3000000n;
 const feeFloat=2000000n;
@@ -16,19 +19,18 @@ const lovelace=(u:UTxO)=>BigInt(u.output.amount.find(a=>a.unit==="lovelace")!.qu
 const ada=(value:bigint)=>(Number(value)/1000000).toFixed(2);
 type Ref=UTxO["input"];
 type Terms=Parameters<typeof createPlan>[1];
-type FeeContract="fixed"|"sized"|"bundled"|"party";
-const validators:Record<FeeContract,string>={fixed:"paid_commitment.spend",sized:"sized_commitment.spend",bundled:"bundled_commitment.spend",party:"party_commitment.spend"};
-type Event={
-  action:"setup"|"create"|"join"|"settle"|"refund"|"fundFees"|"collectFees"; feeBps?:100; balanceRef?:Ref; feeContract?:FeeContract; hash:string; created:number;
+type FeeContract="fixed"|"sized"|"bundled"|"party"|"meetup";
+const validators:Record<FeeContract,string>={meetup:"meetup_escrow.spend",fixed:"paid_commitment.spend",sized:"sized_commitment.spend",bundled:"bundled_commitment.spend",party:"party_commitment.spend"};
+type Event=MeetupEvent & {
+  action:MeetupAction|"setup"|"create"|"join"|"settle"|"refund"|"fundFees"|"collectFees"; feeBps?:100; balanceRef?:Ref; feeContract?:FeeContract; hash:string; created:number;
   address:string; observed?:number; proof:Ref[]; parent?:string;
   deployment?:SettingsDeployment; terms?:Terms; quantity?:number; together?:boolean; choices?:Session[]; consumed?:string[];
 };
 type Request={
   action:string; feeContract?:FeeContract; address:string; utxos:string[]; collateralUtxos?:string[]; terms:Terms; parent:string;
-  quantity?:number; together?:boolean; choices:Session[]; slot:Session; target:string; targets?:string[]; ticket:string; witnesses:string;
+  meetupTerms?:MeetupTerms; support?:number; quantity?:number; together?:boolean; choices:Session[]; slot:Session; target:string; targets?:string[]; ticket:string; witnesses:string;
 };
 type Draft={built:BuiltTx; event:Event; summary:string; ttl:number};
-export class UserError extends Error {}
 function check(ok:unknown,message:string):asserts ok {if(!ok)throw new UserError(message);}
 const id=(r:Ref)=>r.txHash+"#"+r.outputIndex;
 const planContract=(plan?:Event):FeeContract=>plan?.feeContract??((plan?.terms?.capacity??defaultCapacity)===defaultCapacity?"fixed":"sized");
@@ -95,6 +97,10 @@ export class Pilot {
     try{contents=readFileSync(this.dir+"/"+hash+".json","utf8");}
     catch(error){if((error as NodeJS.ErrnoException).code==="ENOENT")return;throw error;}
     const event=JSON.parse(contents) as Event;
+    if(event.hash===hash && event.action==="meetupCreate" && event.observed && event.meetupTerms){
+      const closed=this.read().some(e=>e.parent===hash && e.observed && ["meetupConfirm","meetupCancel","meetupReturn"].includes(e.action));
+      return {terms:event.meetupTerms,acceptsDeposits:!closed && event.meetupTerms.closes>Date.now()};
+    }
     if(event.hash===hash && event.action==="create" && event.observed && event.terms)
       return {terms:event.terms,acceptsDeposits:event.feeBps===100};
   }
@@ -141,22 +147,29 @@ export class Pilot {
     const sizedEscrow=deployment?builder.scriptAddress(scriptFor(deployment,100,"sized")):undefined;
     const bundledEscrow=deployment?builder.scriptAddress(scriptFor(deployment,100,"bundled")):undefined;
     const partyEscrow=deployment?builder.scriptAddress(scriptFor(deployment,100,"party")):undefined;
+    const meetupEscrow=deployment?builder.scriptAddress(scriptFor(deployment,100,"meetup")):undefined;
     // Each confirmed record already identifies its exact on-chain outputs.
     // Query those references directly; an address scan can time out on Preprod.
     const refs=recoveryTargets??events.flatMap(e=>[
-      ...(e.action==="create" || e.action==="join"?e.proof:[]),
+      ...(e.action==="create" || e.action==="join" || e.action==="meetupCreate" || e.action==="meetupJoin"?e.proof:[]),
       ...(e.balanceRef?[e.balanceRef]:[])
     ]);
     const rows:UTxO[]=[];
     for(let start=0;start<refs.length;start+=100)
       rows.push(...await this.provider.byRef(refs.slice(start,start+100)));
-    const scripts=new Set([legacy,escrow,sizedEscrow,bundledEscrow,partyEscrow]);
+    const scripts=new Set([legacy,escrow,sizedEscrow,bundledEscrow,partyEscrow,meetupEscrow]);
     const live=new Map(rows.filter(u=>scripts.has(u.output.address)).map(u=>[id(u.input),u]));
+    // A valid external join may have advanced the marker beyond our local receipts.
+    if (!recoveryTargets && meetupEscrow && events.some(e=>e.action==="meetupCreate" &&
+      !events.some(f=>f.parent===e.hash && ["meetupConfirm","meetupCancel","meetupReturn"].includes(f.action)) &&
+      ![...live.values()].some(u=>u.output.amount.some(a=>a.unit===e.unit)))) {
+      for (const u of await this.provider.fetchAddressUTxOs(meetupEscrow)) live.set(id(u.input),u);
+    }
     const balances=events.flatMap(e=>e.balanceRef?[live.get(id(e.balanceRef))]:[]).filter((u):u is UTxO=>!!u);
-    return {now,events,records,deployment,builder,escrow,sizedEscrow,bundledEscrow,partyEscrow,legacy,live,treasury,balances};
+    return {now,events,records,deployment,builder,escrow,sizedEscrow,bundledEscrow,partyEscrow,meetupEscrow,legacy,live,treasury,balances};
   }
   async status(){
-    const {now,events,records,deployment,escrow,sizedEscrow,bundledEscrow,partyEscrow,live,treasury,balances}=await this.ledger();
+    const {now,events,records,deployment,escrow,sizedEscrow,bundledEscrow,partyEscrow,meetupEscrow,live,treasury,balances}=await this.ledger();
     const plans=events.filter(e=>e.action==="create").map(e=>{
       const {available,joinable,seats,room,rosters}=allocation(e,events,live,records.filter(recentlyPending));
       const pastSeats=deposits(e,events).filter(s=>!live.has(s.ref)).map(s=>{
@@ -172,8 +185,9 @@ export class Pilot {
       const balance=balances.find(u=>u.output.address===address);
       return balance?String(lovelace(balance)-feeFloat):null;
     };
-    const feeAccounts={fixed:account(escrow),sized:account(sizedEscrow),bundled:account(bundledEscrow),party:account(partyEscrow)};
-    return {escrow:partyEscrow,feeBps:pilotFeeBps,treasury,capacityRange:{min:minCapacity,max:maxCapacity},feeAccounts,feeBalance:feeAccounts.fixed,policy:deployment?settingsRefFor(deployment,0).policyId:null,plans,
+    const feeAccounts={meetup:account(meetupEscrow),fixed:account(escrow),sized:account(sizedEscrow),bundled:account(bundledEscrow),party:account(partyEscrow)};
+    const meetups=events.filter(e=>e.action==="meetupCreate").map(e=>meetupView(e,records,live,now));
+    return {meetups,meetupEscrow,escrow:partyEscrow,feeBps:pilotFeeBps,treasury,capacityRange:{min:minCapacity,max:maxCapacity},feeAccounts,feeBalance:feeAccounts.fixed,policy:deployment?settingsRefFor(deployment,0).policyId:null,plans,
       receipts:records.map(({action,hash,observed,created,parent,consumed})=>({action,hash,observed,created,parent,consumed}))};
   }
   private async canPayFeeDirectly(address:string,fee:bigint){
@@ -193,6 +207,12 @@ export class Pilot {
     return funding.filter(u=>candidates.some(x=>id(x)===id(u.input)&&x.address===u.output.address)
       &&u.output.amount.length===1&&u.output.amount[0].unit==="lovelace"&&!u.output.plutusData&&!u.output.dataHash);
   }
+  private async reservedCollateral(cbors:string[]=[]){
+    check(Array.isArray(cbors)&&cbors.length<=3,"The wallet returned an unexpected collateral selection.");
+    const selected=cbors.length?await this.walletInputs(cbors):[];
+    check(selected.length===cbors.length,"The wallet’s reserved collateral is unavailable on Preprod. Refresh the wallet and try again.");
+    return selected;
+  }
   async prepare(req:Request){
     const address=walletAddress(req.address);
     check(Array.isArray(req.utxos)&&req.utxos.length>0&&req.utxos.length<=200,"Use a funded Preprod test wallet with at most 200 inputs.");
@@ -210,15 +230,28 @@ export class Pilot {
         return {txHash:match[1],outputIndex:Number(match[2])};
       });
     }
-    const {now,events,records,deployment,builder,escrow:fixedEscrow,sizedEscrow,bundledEscrow,partyEscrow,legacy,live,treasury,balances:allBalances}=await this.ledger(recoveryTargets);
+    const {now,events,records,deployment,builder,escrow:fixedEscrow,sizedEscrow,bundledEscrow,partyEscrow,meetupEscrow,legacy,live,treasury,balances:allBalances}=await this.ledger(recoveryTargets);
     const input={provider,network,wallet} as const;
     const buildOpts={payer:wallet};
     const action=req.action;
-    check(action==="setup"||action==="create"||action==="join"||action==="settle"||action==="refund"||action==="fundFees"||action==="collectFees","Unknown action.");
+    check(isMeetupAction(action)||action==="setup"||action==="create"||action==="join"||action==="settle"||action==="refund"||action==="fundFees"||action==="collectFees","Unknown action.");
     const event:Event={action,address,hash:"",proof:[],created:Date.now()};
     let built:BuiltTx,summary:string,labels:string[]=[];
     const until=now+240000;
-    if(action==="setup"){
+    if(isMeetupAction(action)){
+      check(deployment && treasury && meetupEscrow,"Launch and confirm Settings first.");
+      const reserved=await this.reservedCollateral(req.collateralUtxos);
+      const funding=eligible.filter(u=>!reserved.some(c=>id(c.input)===id(u.input)));
+      check(funding.length,"Use a separate wallet input for network fees.");
+      const result=await buildMeetup({action,now,address,provider,wallet:{...wallet,getUtxos:async()=>funding},eligible:funding,reserved,treasury,deployment,escrow:meetupEscrow,
+        script:scriptFor(deployment,100,"meetup"),terms:req.meetupTerms!,quantity:req.quantity,support:req.support,
+        plan:events.find(e=>e.action==="meetupCreate" && e.hash===req.parent),records,live,
+        balance:allBalances.find(u=>u.output.address===meetupEscrow),balancePending:records.some(e=>e.feeContract==="meetup" && e.balanceRef && recentlyPending(e))});
+      ({built,summary,labels}=result);
+      Object.assign(event,result.event);
+      event.feeContract="meetup";
+      event.feeBps=100;
+    }else if(action==="setup"){
       check(!records.some(e=>e.action==="setup"),"A Settings launch is already recorded. Check its hash first.");
       const setup=await launchSettings({...input,applyDelay:0});
       built=setup.built;
@@ -231,7 +264,7 @@ export class Pilot {
       const capacity=(action==="create"?req.terms?.capacity:parent?.terms?.capacity)??defaultCapacity;
       check(validCapacity(capacity),`Choose between ${minCapacity} and ${maxCapacity} seats per session.`);
       const contract=feeAction?(req.feeContract??"fixed"):action==="create"?"party":planContract(parent);
-      const escrow={fixed:fixedEscrow,sized:sizedEscrow,bundled:bundledEscrow,party:partyEscrow}[contract];
+      const escrow={fixed:fixedEscrow,sized:sizedEscrow,bundled:bundledEscrow,party:partyEscrow,meetup:meetupEscrow}[contract];
       const balances=allBalances.filter(u=>u.output.address===escrow);
       event.feeContract=contract;
       check(deployment&&escrow&&treasury&&legacy,"Launch and confirm Settings first.");
@@ -347,10 +380,7 @@ export class Pilot {
           const value=claims.reduce((sum,c)=>sum+c.value,0n);
           event.consumed=recoveryTargets.map(id);
           labels=["return"];
-          const reserved=req.collateralUtxos??[];
-          check(Array.isArray(reserved)&&reserved.length<=3,"The wallet returned an unexpected collateral selection.");
-          const separate=reserved.length?await this.walletInputs(reserved):[];
-          check(!reserved.length||separate.length===reserved.length,"The wallet’s reserved collateral is unavailable on Preprod. Refresh the wallet and try again.");
+          const separate=await this.reservedCollateral(req.collateralUtxos);
           const collateralRefs=new Set(separate.map(u=>id(u.input)));
           const feeInputs=eligible.filter(u=>!collateralRefs.has(id(u.input)));
           check(feeInputs.length,"The wallet needs a fee input in addition to its reserved collateral.");
@@ -387,7 +417,7 @@ export class Pilot {
     check(typeof req.witnesses==="string"&&/^[\da-f]+$/i.test(req.witnesses),"Invalid signature response.");
     await built.addWitnesses(req.witnesses);
     check(!built.missing.length&&built.signedTx,"Missing signatures. Use the original wallet.");
-    const lock=event.action==="setup"?"setup":event.action+(event.parent??event.address);
+    const lock=isMeetupAction(event.action) && event.parent?"meetup:"+event.parent:event.action==="setup"?"setup":event.action+(event.parent??event.address);
     check(!this.active.has(lock),"Submission already in progress.");
     this.active.add(lock);
     try{
@@ -395,6 +425,14 @@ export class Pilot {
       check(!records.some(e=>e.hash===event.hash || (event.action==="setup"&&e.action==="setup") ||
         (event.action==="join"&&e.action==="join"&&e.parent===event.parent&&key(e.address)===key(event.address)
           &&(e.observed||Date.now()-e.created<360000))),"Already submitted. Check the receipt.");
+      if(isMeetupAction(event.action) && event.consumed?.[0]){
+        const tip=event.consumed[0];
+        check(!records.some(e=>e.parent===event.parent && recentlyPending(e) && e.consumed?.includes(tip)),
+          "Another Meetup transaction is confirming. Refresh the invite and review again.");
+        const input=built.inputs.find(i=>id(i)===tip);
+        check(input && (await this.provider.byRef([{txHash:input.txHash,outputIndex:input.outputIndex}])).length===1,
+          "The Meetup changed while your wallet was open. Refresh and review again.");
+      }
       if(event.action==="join"){
         const {events,records:latest,live,now}=await this.ledger();
         const plan=events.find(e=>e.hash===event.parent);

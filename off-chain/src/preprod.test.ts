@@ -9,6 +9,57 @@ import {hasBundledBlueprint} from "./contract.js";
 import {maxCapacity,minCapacity} from "./match.js";
 import {Pilot,scriptFor,walletAddress} from "./preprod.js";
 
+function testLedger(dir:string){
+  const snapshot=process.env.PLEDGE_TEST_LEDGER_PARAMETERS;
+  const params=snapshot?JSON.parse(readFileSync(snapshot,"utf8")):undefined;
+  const protocol=params?.protocol??DEFAULT_PROTOCOL_PARAMETERS;
+  vi.useFakeTimers({toFake:["Date"]});
+  const provider=new Demeter("preprod","stub");
+  const rows:UTxO[]=[];
+  const ref=(i:UTxO["input"])=>i.txHash+"#"+i.outputIndex;
+  provider.get=async()=>({time:Math.floor(Date.now()/1000),slot:0});
+  provider.fetchCostModels=async()=>params?.models??[DEFAULT_V1_COST_MODEL_LIST,DEFAULT_V2_COST_MODEL_LIST,DEFAULT_V3_COST_MODEL_LIST];
+  provider.fetchProtocolParameters=async()=>protocol;
+  provider.byRef=async refs=>rows.filter(r=>refs.some(x=>ref(r.input)===ref(x)));
+  provider.fetchAddressUTxOs=async (a,asset)=>rows.filter(r=>r.output.address===a&&(!asset||r.output.amount.some(x=>x.unit===asset)));
+  provider.submitTx=async cbor=>{
+    const tx=core.Transaction.fromCbor(cbor as never);
+    const hash=tx.getId();
+    expect(cbor.length/2).toBeLessThanOrEqual(protocol.maxTxSize);
+    const redeemers=tx.witnessSet().redeemers()?.values()??[];
+    const memory=redeemers.reduce((sum,r)=>sum+r.exUnits().mem(),0n);
+    const steps=redeemers.reduce((sum,r)=>sum+r.exUnits().steps(),0n);
+    expect(memory).toBeLessThanOrEqual(BigInt(protocol.maxTxExMem));
+    expect(steps).toBeLessThanOrEqual(BigInt(protocol.maxTxExSteps));
+    for(const i of tx.body().inputs().values()){
+      const found=rows.findIndex(row=>ref(row.input)===i.transactionId()+"#"+i.index());
+      if(found>=0)rows.splice(found,1);
+    }
+    tx.body().outputs().forEach((out,i)=>rows.push(core.fromTxUnspentOutput(
+      new core.TransactionUnspentOutput(new core.TransactionInput(hash,BigInt(i)),out))));
+    return hash;
+  };
+  const app=new Pilot(provider,dir);
+  const reserveDrafts=new Map<string,Awaited<ReturnType<Pilot["prepare"]>>>();
+  async function payer(i:number){
+    const wallet=new MeshWallet({networkId:0,key:{type:"mnemonic",words:MeshWallet.brew() as string[]}});
+    await wallet.init();
+    const address=await wallet.getChangeAddress();
+    for(const [outputIndex,quantity] of ["100000000","10000000","10000000"].entries())
+      rows.push({input:{txHash:String(i).padStart(64,"0"),outputIndex},output:{address,amount:[{unit:"lovelace",quantity}]}});
+    return async(action:string,data:object={})=>{
+      const utxos=rows.filter(u=>u.output.address===address).map(u=>core.toTxUnspentOutput(u).toCbor());
+      const review=await app.prepare({action,address:core.Address.fromBech32(address).toBytes(),utxos,...data} as never);
+      if(action==="create") reserveDrafts.set(review.hash,review);
+      const witnesses=await wallet.signTxWitnesses(review.tx);
+      const result=await app.submit({ticket:review.ticket,witnesses} as never);
+      expect(result.hash).toBe(review.hash);
+      expect((await app.status()).receipts.find(r=>r.hash===review.hash)?.observed).toBeTruthy();
+      return review.hash;
+    };
+  }
+  return {app,rows,ref,payer,provider,reserveDrafts};
+}
 afterEach(()=>{vi.unstubAllGlobals();vi.useRealTimers()});
 describe("Preprod interface",()=>{
   it("only sends the key as a Demeter header and scopes the lookup", async()=>{
@@ -39,55 +90,70 @@ describe("Preprod interface",()=>{
     expect(()=>walletAddress("61"+"ab".repeat(28))).toThrow();
     expect(()=>new Demeter("preprod","")).toThrow();
   });
+  it.runIf(hasBundledBlueprint())("confirms or atomically refunds a full single-date Meetup with sponsors",async()=>{
+    const dir=mkdtempSync(join(tmpdir(),"pledge-meetup-"));
+    try {
+      const {app,rows,payer}=testLedger(dir);
+      const treasury=await payer(200),host=await payer(201);
+      await treasury("setup");
+      const now=Date.now(),closes=now+900000,confirmBy=closes+1200000;
+      const meetupTerms={kind:"meetup",title:"San Diego Meetup",place:"Balboa Park",category:"Learning",
+        price:10,capacity:30,threshold:"attendance",target:20,closes,confirmBy,early:confirmBy+3600000};
+      const create=(changes={})=>host("meetupCreate",{meetupTerms:{...meetupTerms,...changes}});
+      const sample=await create();
+      const state=async(parent:string)=>(await app.status()).meetups.find(p=>p.hash===parent)!;
+      expect(app.inviteTerms(sample)?.terms.title).toBe("San Diego Meetup");
+      await treasury("fundFees",{feeContract:"meetup"});
+      const small=await create({threshold:"funding",target:5});
+      const guests=await Promise.all(Array.from({length:40},(_,i)=>payer(210+i)));
+      const join=(i:number,parent:string,quantity=1,support?:number)=>guests[i]("meetupJoin",{parent,quantity,support});
+      await expect(guests[0]("meetupCancel",{parent:sample})).rejects.toThrow(/Only the host/);
+      await expect(guests[0]("meetupReturn",{parent:sample})).rejects.toThrow(/Returns open/);
+      for(let i=0;i<30;i++)await join(i,sample);
+      await expect(join(30,sample)).rejects.toThrow(/too few seats/);
+      for(let i=30;i<40;i++)await join(i,sample,0,5);
+      await expect(join(0,sample,0,5)).rejects.toThrow(/sponsor/);
+      await join(0,small,0,5);
+      const full=await state(sample);
+      expect(new Set(full.entries.map(e=>e.address)).size).toBe(40);
+      expect(full).toMatchObject({seats:30,gross:350000000,sponsors:10,phase:"open",qualifies:true});
+      await expect(host("meetupConfirm",{parent:sample})).rejects.toThrow(/Confirmation requires/);
+      const cancel=await host("meetupCancel",{parent:sample});
+      expect((await state(sample)).phase).toBe("cancelled");
+      const paid=rows.filter(u=>u.input.txHash===cancel);
+      for(const e of full.entries)expect(paid.some(u=>u.output.address===e.address && Number(u.output.amount[0].quantity)===e.amount)).toBe(true);
+      await expect(join(0,sample)).rejects.toThrow(/closed/);
+      const filled=await create(),missed=await create(),funded=await create({threshold:"funding",target:150}),timeout=await create();
+      for(let i=0;i<30;i++)await join(i,filled);
+      await join(0,missed,2);
+      await join(1,funded,2);await join(2,funded,0,65);await join(3,funded,0,65);
+      await join(4,timeout,5);await join(5,timeout,5);await join(6,timeout,5);await join(7,timeout,5);
+      vi.setSystemTime(closes+10000);
+      expect(await state(filled)).toMatchObject({phase:"confirmable",seats:30});
+      await expect(guests[0]("meetupConfirm",{parent:filled})).rejects.toThrow(/Only the host/);
+      await expect(guests[0]("meetupReturn",{parent:filled})).rejects.toThrow(/Returns open/);
+      await expect(host("meetupConfirm",{parent:missed})).rejects.toThrow(/Confirmation requires/);
+      await host("meetupConfirm",{parent:small});
+      expect((await app.status()).feeAccounts.meetup).toBe("50000");
+      await treasury("collectFees",{feeContract:"meetup"});
+      expect((await app.status()).feeAccounts.meetup).toBe("0");
+      const payout=await host("meetupConfirm",{parent:filled});
+      expect(rows.filter(r=>r.input.txHash===payout).map(r=>r.output.amount[0].quantity)).toEqual(expect.arrayContaining(["300000000","3000000"]));
+      await host("meetupConfirm",{parent:funded});
+      expect((await state(funded)).phase).toBe("confirmed");
+      await guests[1]("meetupReturn",{parent:missed});
+      vi.setSystemTime(confirmBy+10000);
+      await expect(host("meetupConfirm",{parent:timeout})).rejects.toThrow(/Confirmation requires/);
+      await guests[1]("meetupReturn",{parent:timeout});
+      expect((await state(timeout)).phase).toBe("returned");
+    }finally{rmSync(dir,{recursive:true,force:true});}
+  },180000);
   it.runIf(hasBundledBlueprint())("builds and witnesses Settings, sessions, deposits, settlement and recovery offline",async()=>{
     // Real Mesh serialization, local evaluation and disposable signatures. This stub
     // only models spent/unspent outputs, not consensus or public network acceptance.
     const dir=mkdtempSync(join(tmpdir(),"pledge-test-"));
     try{
-      vi.useFakeTimers({toFake:["Date"]});
-      const provider=new Demeter("preprod","stub");
-      let rows:UTxO[]=[];
-      const ref=(i:UTxO["input"])=>i.txHash+"#"+i.outputIndex;
-      provider.get=async()=>({time:Math.floor(Date.now()/1000),slot:0});
-      provider.fetchCostModels=async()=>[DEFAULT_V1_COST_MODEL_LIST,DEFAULT_V2_COST_MODEL_LIST,DEFAULT_V3_COST_MODEL_LIST];
-      provider.fetchProtocolParameters=async()=>DEFAULT_PROTOCOL_PARAMETERS;
-      provider.byRef=async refs=>rows.filter(r=>refs.some(x=>ref(r.input)===ref(x)));
-      provider.fetchAddressUTxOs=async (a,asset)=>rows.filter(r=>r.output.address===a&&(!asset||r.output.amount.some(x=>x.unit===asset)));
-      provider.submitTx=async cbor=>{
-        const tx=core.Transaction.fromCbor(cbor as never);
-        const hash=tx.getId();
-        expect(cbor.length/2).toBeLessThanOrEqual(DEFAULT_PROTOCOL_PARAMETERS.maxTxSize);
-        const redeemers=tx.witnessSet().redeemers()?.values()??[];
-        const memory=redeemers.reduce((sum,r)=>sum+r.exUnits().mem(),0n);
-        const steps=redeemers.reduce((sum,r)=>sum+r.exUnits().steps(),0n);
-        expect(memory).toBeLessThanOrEqual(BigInt(DEFAULT_PROTOCOL_PARAMETERS.maxTxExMem));
-        expect(steps).toBeLessThanOrEqual(BigInt(DEFAULT_PROTOCOL_PARAMETERS.maxTxExSteps));
-        for(const i of tx.body().inputs().values()){
-          rows=rows.filter(row=>ref(row.input)!==i.transactionId()+"#"+i.index());
-        }
-        tx.body().outputs().forEach((out,i)=>rows.push(core.fromTxUnspentOutput(
-          new core.TransactionUnspentOutput(new core.TransactionInput(hash,BigInt(i)),out))));
-        return hash;
-      };
-      const app=new Pilot(provider,dir);
-      const reserveDrafts=new Map<string,Awaited<ReturnType<Pilot["prepare"]>>>();
-      async function payer(i:number){
-        const wallet=new MeshWallet({networkId:0,key:{type:"mnemonic",words:MeshWallet.brew() as string[]}});
-        await wallet.init();
-        const address=await wallet.getChangeAddress();
-        for(const [outputIndex,quantity] of ["100000000","10000000","10000000"].entries())
-          rows.push({input:{txHash:String(i).padStart(64,"0"),outputIndex},output:{address,amount:[{unit:"lovelace",quantity}]}});
-        return async(action:string,data:object={})=>{
-          const utxos=rows.filter(u=>u.output.address===address).map(u=>core.toTxUnspentOutput(u).toCbor());
-          const review=await app.prepare({action,address:core.Address.fromBech32(address).toBytes(),utxos,...data} as never);
-          if(action==="create") reserveDrafts.set(review.hash,review);
-          const witnesses=await wallet.signTxWitnesses(review.tx);
-          const result=await app.submit({ticket:review.ticket,witnesses} as never);
-          expect(result.hash).toBe(review.hash);
-          expect((await app.status()).receipts.find(r=>r.hash===review.hash)?.observed).toBeTruthy();
-          return review.hash;
-        };
-      }
+      const {app,rows,ref,payer,provider,reserveDrafts}=testLedger(dir);
       const treasury=await payer(1);
       expect(app.verification()).toBeNull();
       const settingsHash=await treasury("setup");
@@ -149,7 +215,7 @@ describe("Preprod interface",()=>{
       const largePayout=await host("settle",{parent:large,slot:"late"});
       expect(rows.some(u=>u.input.txHash===largePayout && u.output.address===capped.venue &&
         u.output.amount[0].quantity===String(3000000+maxCapacity*4950000))).toBe(true);
-      expect((await app.status()).feeAccounts).toEqual({party:String(maxCapacity*50000),bundled:null,sized:"0",fixed:null});
+      expect((await app.status()).feeAccounts).toEqual({meetup:null,party:String(maxCapacity*50000),bundled:null,sized:"0",fixed:null});
       await treasury("collectFees",{feeContract:"party"});
       const small=await treasury("create",{terms:{...terms,capacity:minCapacity}});
       for(const join of buyers.slice(0,minCapacity)) await join("join",{parent:small,choices:["early"]});
