@@ -21,12 +21,14 @@
 - [x] Implement the Pledge validator, matcher and settlement transactions in the devnet scenario with ContractsLibrary Settings.
 - [x] Connect the matcher and transaction builders to the application. Offline signatures tested with disposable wallets.
 - [x] Add original validator tests for the cases in [the protocol design](spec/pledge.md).
-- [ ] Prove settlement and recovery on Yaci. Run both build and strict test commands from a clean checkout at the selected revision.
+- [x] The [clean GitHub runner](https://github.com/rodg-drmz/pledge-protocol/actions/runs/48906020836) passed both commands, including flexible-session settlement and Meetup cancellation on Yaci during a Settings pause. Recheck CI for the exact SHA submitted.
 - [x] Include a root .env.example with a blank provider-key field.
 - [x] Implement a Preprod frontend with a reviewer-supplied Demeter Ogmios 6 key and document one launch command.
 - [ ] Verify the frontend from a clean checkout against Preprod with independent wallets.
 - [x] Publish the standalone Railway pilot. Record the Settings launch, derived party-seat address and earlier pilot receipts in the README.
-- [ ] Launch a fresh party-seat invite on the hosted coordinator, fund seats from independent wallets and record a current-version payout. Keep the earlier recovery receipts labeled as pilot history.
+- [x] Record the [two-date DRMZ Meetup launch](https://preprod.cardanoscan.io/transaction/de6a076cd7ff8ce9826875cfb6e413e9c184f4110217ade1d5c1a5cb58b4cf27) on Preprod.
+- [ ] Record an independent guest pledge and payout on the current flexible-date contract.
+- [ ] Record a single-date Meetup launch on Preprod, its event marker policy ID and a signed cancellation returning a guest contribution. Add the references to the README.
 - [x] Document team, project overview and generated components. Update attribution as new dependencies are added.
 
 ## Code freeze · Sunday 13 before 10:00 AM

@@ -169,7 +169,19 @@ describe("Preprod interface",()=>{
       const directPlan=await host("create",{terms:{...terms,price:50}});
       const buyers=await Promise.all([20,21,22,23].map(payer));
       for(const join of buyers) await join("join",{parent:directPlan,choices:["early"]});
-      const directPayout=await host("settle",{parent:directPlan,slot:"early"});
+      const hostAddress=(await app.status()).plans.find(p=>p.hash===directPlan)!.venue;
+      const hostInputs=rows.filter(u=>u.output.address===hostAddress);
+      const designated=hostInputs.find(u=>u.output.amount[0].quantity==="10000000")!;
+      const hostCollateral=[core.toTxUnspentOutput(designated).toCbor()];
+      const payoutReview=await app.prepare({action:"settle",parent:directPlan,slot:"early",
+        address:core.Address.fromBech32(hostAddress).toBytes(),
+        utxos:hostInputs.map(u=>core.toTxUnspentOutput(u).toCbor()),collateralUtxos:hostCollateral} as never);
+      const payoutBody=core.Transaction.fromCbor(payoutReview.tx as never).body();
+      const usesReserved=(i:{transactionId():string;index():bigint})=>
+        i.transactionId()===designated.input.txHash && Number(i.index())===designated.input.outputIndex;
+      expect(payoutBody.collateral()?.values().some(usesReserved)).toBe(true);
+      expect(payoutBody.inputs().values().some(usesReserved)).toBe(false);
+      const directPayout=await host("settle",{parent:directPlan,slot:"early",collateralUtxos:hostCollateral});
       expect(rows.some(r=>r.input.txHash===directPayout && r.output.address===treasuryAddress && r.output.amount[0].quantity==="2000000")).toBe(true);
       expect((await app.status()).feeAccounts.party).toBeNull();
 

@@ -92,7 +92,7 @@ export async function chainApi(req:IncomingMessage,res:ServerResponse,origin:str
     res.end(JSON.stringify(result));
   }catch(e){
     // No raw transport, wallet or SDK errors in browser responses.
-    if((action==="refund" || isMeetupAction(action)) && TxBuildError.is(e,"INSUFFICIENT_COLLATERAL")){
+    if((["refund","settle","collectFees"].includes(action) || isMeetupAction(action)) && TxBuildError.is(e,"INSUFFICIENT_COLLATERAL")){
       const amount=e.details.required;
       res.writeHead(400).end(JSON.stringify({
         error:"Your wallet needs a separate ADA-only input for collateral. Check the wallet’s collateral setting and try again.",

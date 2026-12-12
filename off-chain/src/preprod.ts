@@ -218,7 +218,12 @@ export class Pilot {
     check(Array.isArray(req.utxos)&&req.utxos.length>0&&req.utxos.length<=200,"Use a funded Preprod test wallet with at most 200 inputs.");
     const eligible=await this.walletInputs(req.utxos);
     check(eligible.length,"No ADA-only wallet inputs found on Preprod. Check the wallet network and funding.");
-    const wallet={getChangeAddress:async()=>address,getUtxos:async()=>eligible};
+    const reserved=await this.reservedCollateral(req.collateralUtxos);
+    const reservedRefs=new Set(reserved.map(u=>id(u.input)));
+    const funding=eligible.filter(u=>!reservedRefs.has(id(u.input)));
+    check(funding.length,"The wallet needs a fee input in addition to its reserved collateral.");
+    const collateralInputs=reserved.map(utxo=>collateral({utxo}));
+    const wallet={getChangeAddress:async()=>address,getUtxos:async()=>funding};
     const provider=this.provider;
     let recoveryTargets:Ref[]|undefined;
     if(req.action==="refund"){
@@ -240,10 +245,7 @@ export class Pilot {
     const until=now+240000;
     if(isMeetupAction(action)){
       check(deployment && treasury && meetupEscrow,"Launch and confirm Settings first.");
-      const reserved=await this.reservedCollateral(req.collateralUtxos);
-      const funding=eligible.filter(u=>!reserved.some(c=>id(c.input)===id(u.input)));
-      check(funding.length,"Use a separate wallet input for network fees.");
-      const result=await buildMeetup({action,now,address,provider,wallet:{...wallet,getUtxos:async()=>funding},eligible:funding,reserved,treasury,deployment,escrow:meetupEscrow,
+      const result=await buildMeetup({action,now,address,provider,wallet,eligible:funding,reserved,treasury,deployment,escrow:meetupEscrow,
         script:scriptFor(deployment,100,"meetup"),terms:req.meetupTerms!,quantity:req.quantity,support:req.support,
         plan:events.find(e=>e.action==="meetupCreate" && e.hash===req.parent),records,live,
         balance:allBalances.find(u=>u.output.address===meetupEscrow),balancePending:records.some(e=>e.feeContract==="meetup" && e.balanceRef && recentlyPending(e))});
@@ -285,7 +287,7 @@ export class Pilot {
         }else{
           check(balance && lovelace(balance)>feeFloat,"No accrued protocol fees to collect.");
           const earned=lovelace(balance)-feeFloat;
-          built=await builder.build([spend.plutus({utxo:balance,script:paidScript,redeemer:{data:mConStr2([])}}),
+          built=await builder.build([...collateralInputs,spend.plutus({utxo:balance,script:paidScript,redeemer:{data:mConStr2([])}}),
             guard.pubKey({address}),createBalance,validity({from:now,until})],buildOpts);
           event.consumed=[id(balance.input)];
           summary="Collect "+ada(earned)+" tADA in protocol fees through wallet change. Keep the 2 tADA float at the validator. Network fee is separate.";
@@ -355,6 +357,7 @@ export class Pilot {
           const hostTotal=reserve+gross-fee;
           labels=balance?["payout","balance"]:direct?["payout","fee"]:["payout"];
           built=await builder.build([
+            ...collateralInputs,
             ...event.consumed.map((r,i)=>spend.plutus({label:"input"+i,utxo:live.get(r)!,script,redeemer:{data:mConStr0([ref(session)])}})),
             ...(balance?[spend.plutus({utxo:balance,script,redeemer:{data:mConStr0([ref(session)])}})]:[]),
             referenceInput({label:"settings",utxo:state!.utxo}),validity({from:now,until:end}),
@@ -380,14 +383,10 @@ export class Pilot {
           const value=claims.reduce((sum,c)=>sum+c.value,0n);
           event.consumed=recoveryTargets.map(id);
           labels=["return"];
-          const separate=await this.reservedCollateral(req.collateralUtxos);
-          const collateralRefs=new Set(separate.map(u=>id(u.input)));
-          const feeInputs=eligible.filter(u=>!collateralRefs.has(id(u.input)));
-          check(feeInputs.length,"The wallet needs a fee input in addition to its reserved collateral.");
           built=await builder.build([...claims.map(c=>spend.plutus({utxo:c.utxo,script,redeemer:{data:mConStr1([])}})),
-            ...separate.map(utxo=>collateral({utxo})),
+            ...collateralInputs,
             guard.pubKey({address:owner}),validity({from:now,until}),
-            output({label:"return",address:owner,value:{lovelace:value}})],{payer:{...wallet,getUtxos:async()=>feeInputs}});
+            output({label:"return",address:owner,value:{lovelace:value}})],buildOpts);
           summary="Return "+Number(value)/1e6+" tADA to original owner "+owner+". Includes "+claims.map(c=>Number(c.value)/1e6+" tADA "+c.kind).join(" + ")+". No protocol fee.";
         }
         summary+=" Deadline "+new Date(t.closes).toISOString();

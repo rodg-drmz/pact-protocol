@@ -49,5 +49,10 @@
     "tsx": "^4.0.0",
     "typescript": "^5.0.0",
     "vitest": "^2.0.0"
+  },
+  "overrides": {
+    "@connectrpc/connect-node@1.4.0": {
+      "undici": "6.29.2"
+    }
   }
 }

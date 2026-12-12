@@ -7,8 +7,8 @@ if [ -d .tools ]; then
   export PATH="$tools:$tools/node_modules/.bin:$PATH"
   export HOME="$tools/home" XDG_CACHE_HOME="$tools/xdg" npm_config_cache="$tools/cache"
   if [ -f "$tools/yaci-path" ]; then
-    export YACI_CLI_HOME="$(cat "$tools/yaci-path")"
-    test -d "$YACI_CLI_HOME" || { echo "Local Yaci home missing" >&2; exit 1; }
+    yaci_dir="$(cat "$tools/yaci-path")"
+    if [ -d "$yaci_dir" ]; then export YACI_CLI_HOME="$yaci_dir"; fi
   fi
 fi
 case "${1:-}" in

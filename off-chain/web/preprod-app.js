@@ -317,7 +317,7 @@ function viewPlan(p) {
       <button class="secondary" data-relaunch="${p.hash}">Relaunch with the 1% fee</button></div>`:
     `<details><summary>Host payout and 1% fee</summary><p>${payoutCopy(t.price,capacity)}</p></details>`
   detail(t.title,`<section class="plan" data-parent="${p.hash}">${where}
-    <p class="booking-rule"><b>${capacity} seats per session</b> · Pledging ${p.expired?"closed":"closes"} ${stamp(t.closes)}.</p>
+    <p class="booking-rule"><b>Flexible dates · ${capacity} seats per session</b> · Pledging ${p.expired?"closed":"closes"} ${stamp(t.closes)}.</p>
     ${recoveryPanel(p,connected)}${depositState}
     ${p.expired && !connected && (p.seats.length || p.slots.some(s=>s.open))?'<button class="primary" data-action="wallet">Connect wallet to check recovery</button>':""}
     ${canJoin?`${p.partySeats?`<div class="party-size"><label>How many seats? <select name="quantity">${Array.from({length:Math.max(p.room.early,p.room.late,p.room.eitherSplit)},(_,i)=>`<option value="${i+1}">${seatLabel(i+1)}</option>`).join("")}</select></label>
@@ -328,7 +328,7 @@ function viewPlan(p) {
       <p class="choice-summary" aria-live="polite">Choose your availability to review one ${t.price} tADA deposit.</p>
       <button class="primary" data-action="join" disabled>${connected?"Review "+t.price+" tADA deposit":"Connect wallet to join"}</button>`:""}
     ${progressRows(p,true)}
-    <p class="close-time">${p.expired?"Each owner can now sign to recover an unspent deposit.":"Deposits stay locked until someone submits a full group’s payout or the deadline passes. After the deadline, you can reclaim an unused deposit."} The host handles the venue reservation separately.</p>
+    <p class="close-time">${p.expired?"Each owner can now sign to recover an unspent deposit.":"A full session can pay the host before the deadline. This flexible-date pledge has no early cancellation. Once booking closes, guests can recover unused deposits and the host can recover unused reserves."} The host handles the venue reservation separately.</p>
     ${!retired && !p.expired && allowed.length?inviteControls(p):""}${policy}
     ${!retired && p.partySeats===false && connected && p.hostKey===owner?`<button class="secondary" data-relaunch="${p.hash}">Create a new invite with party seats</button>`:""}
     <button class="quiet refresh-availability" data-action="refresh">Refresh availability</button>
