@@ -38,9 +38,6 @@ createServer(async(req,res)=>{
   if(name==="protection" || name==="" || name==="index.html" || name==="preprod.html" || (mounted && name.startsWith("invite/"))){
     res.setHeader("Content-Type","text/html; charset=utf-8");
     let html=read("index.html").toString();
-    html=html.replace("<!-- local pilot archive -->", local
-      ? '<details id="previous-pledges" hidden><summary>Previous pilot · recover funds or relaunch</summary><div></div></details>'
-      : "");
     if(mounted)html=html.replaceAll('href="style.css"','href="/pledge/style.css"')
       .replaceAll('href="preprod.css"','href="/pledge/preprod.css"').replaceAll('src="preprod.js"','src="/pledge/preprod.js"');
     if(name==="protection"){

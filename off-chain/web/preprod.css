@@ -307,8 +307,7 @@ footer {margin-top:clamp(50px,7vw,95px);padding:23px 0;color:#bcacc9}
 .solo-poster p {font-size:13px;color:#f6e9f2}
 .poster-meta {display:flex;align-items:center;justify-content:space-between;padding:14px 20px;font-size:14px;color:#dfd2e8}
 .walkthrough #catalog {scroll-margin-top:110px}
-.recovery-panel,#previous-pledges {background:#211a29;border:1px solid var(--line);border-radius:13px;padding:14px 18px}
-#previous-pledges button {margin-top:12px;text-align:left}
+.recovery-panel {background:#211a29;border:1px solid var(--line);border-radius:13px;padding:14px 18px}
 @media(max-width:720px) {
   #process {grid-template-columns:1fr}
   .section-lead br {display:none}

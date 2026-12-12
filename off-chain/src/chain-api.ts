@@ -39,7 +39,7 @@ export async function sharedInvite(hash:string){
   const meetup=status.meetups.find(p=>p.hash===hash);
   if(meetup)return {terms:meetup.terms,acceptsDeposits:meetup.phase==="open"};
   const plan=status.plans.find(p=>p.hash===hash);
-  return plan?.terms?{terms:plan.terms,acceptsDeposits:plan.feeBps===100}:undefined;
+  return plan?.terms?{terms:plan.terms,acceptsDeposits:plan.feeBps===100 && plan.partySeats}:undefined;
 }
 
 export async function chainApi(req:IncomingMessage,res:ServerResponse,origin:string,local:boolean){

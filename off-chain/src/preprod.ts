@@ -1,3 +1,4 @@
+import {tUsdmUnit} from "./meetup-currency.js";
 import {randomUUID} from "node:crypto";
 import {mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync} from "node:fs";
 import {applyParamsToScript,collateral,core,deserializeAddress,getUtxoMinLovelace,guard,mConStr0,mConStr1,mConStr2,output,
@@ -43,10 +44,10 @@ export function walletAddress(hex:string){
     "Use a Preprod wallet with a payment key address.");
   return core.Address.fromBytes(hex as Parameters<typeof core.Address.fromBytes>[0]).toBech32();
 }
-export function scriptFor(deployment:SettingsDeployment,feeBps=0,contract:FeeContract="fixed"){
+export function scriptFor(deployment:SettingsDeployment,feeBps=0,contract:FeeContract|"usdm"="fixed"){
   check(bundledBlueprint,"Compile the Pledge blueprint first.");
   const settings=settingsRefFor(deployment,0);
-  return {version:LANGUAGE_VERSION,code:applyParamsToScript(findValidator(bundledBlueprint,feeBps!==100?"commitment.spend":validators[contract]),
+  return {version:LANGUAGE_VERSION,code:applyParamsToScript(findValidator(bundledBlueprint,feeBps!==100?"commitment.spend":contract==="usdm"?"meetup_usdm.spend":validators[contract]),
     feeBps===100?[settings.policyId,settings.tokenName,deployment.authKeyHash]:[settings.policyId,settings.tokenName])};
 }
 
@@ -102,7 +103,7 @@ export class Pilot {
       return {terms:event.meetupTerms,acceptsDeposits:!closed && event.meetupTerms.closes>Date.now()};
     }
     if(event.hash===hash && event.action==="create" && event.observed && event.terms)
-      return {terms:event.terms,acceptsDeposits:event.feeBps===100};
+      return {terms:event.terms,acceptsDeposits:event.feeBps===100 && planContract(event)==="party"};
   }
   verification(){
     const events=this.read().filter(e=>e.observed);
@@ -147,6 +148,7 @@ export class Pilot {
     const sizedEscrow=deployment?builder.scriptAddress(scriptFor(deployment,100,"sized")):undefined;
     const bundledEscrow=deployment?builder.scriptAddress(scriptFor(deployment,100,"bundled")):undefined;
     const partyEscrow=deployment?builder.scriptAddress(scriptFor(deployment,100,"party")):undefined;
+    const usdmEscrow=deployment?builder.scriptAddress(scriptFor(deployment,100,"usdm")):undefined;
     const meetupEscrow=deployment?builder.scriptAddress(scriptFor(deployment,100,"meetup")):undefined;
     // Each confirmed record already identifies its exact on-chain outputs.
     // Query those references directly; an address scan can time out on Preprod.
@@ -157,19 +159,22 @@ export class Pilot {
     const rows:UTxO[]=[];
     for(let start=0;start<refs.length;start+=100)
       rows.push(...await this.provider.byRef(refs.slice(start,start+100)));
-    const scripts=new Set([legacy,escrow,sizedEscrow,bundledEscrow,partyEscrow,meetupEscrow]);
+    const scripts=new Set([legacy,escrow,sizedEscrow,bundledEscrow,partyEscrow,meetupEscrow,usdmEscrow]);
     const live=new Map(rows.filter(u=>scripts.has(u.output.address)).map(u=>[id(u.input),u]));
     // A valid external join may have advanced the marker beyond our local receipts.
-    if (!recoveryTargets && meetupEscrow && events.some(e=>e.action==="meetupCreate" &&
-      !events.some(f=>f.parent===e.hash && ["meetupConfirm","meetupCancel","meetupReturn"].includes(f.action)) &&
-      ![...live.values()].some(u=>u.output.amount.some(a=>a.unit===e.unit)))) {
-      for (const u of await this.provider.fetchAddressUTxOs(meetupEscrow)) live.set(id(u.input),u);
+    if (!recoveryTargets) {
+      const missing=events.filter(e=>e.action==="meetupCreate" &&
+        !events.some(f=>f.parent===e.hash && ["meetupConfirm","meetupCancel","meetupReturn"].includes(f.action)) &&
+        ![...live.values()].some(u=>u.output.amount.some(a=>a.unit===e.unit)));
+      for (const address of new Set(missing.map(e=>e.meetupTerms?.currency==="tUSDM"?usdmEscrow:meetupEscrow))) {
+        if (address) for (const u of await this.provider.fetchAddressUTxOs(address)) live.set(id(u.input),u);
+      }
     }
     const balances=events.flatMap(e=>e.balanceRef?[live.get(id(e.balanceRef))]:[]).filter((u):u is UTxO=>!!u);
-    return {now,events,records,deployment,builder,escrow,sizedEscrow,bundledEscrow,partyEscrow,meetupEscrow,legacy,live,treasury,balances};
+    return {now,events,records,deployment,builder,escrow,sizedEscrow,bundledEscrow,partyEscrow,meetupEscrow,usdmEscrow,legacy,live,treasury,balances};
   }
   async status(){
-    const {now,events,records,deployment,escrow,sizedEscrow,bundledEscrow,partyEscrow,meetupEscrow,live,treasury,balances}=await this.ledger();
+    const {now,events,records,deployment,escrow,sizedEscrow,bundledEscrow,partyEscrow,meetupEscrow,usdmEscrow,live,treasury,balances}=await this.ledger();
     const plans=events.filter(e=>e.action==="create").map(e=>{
       const {available,joinable,seats,room,rosters}=allocation(e,events,live,records.filter(recentlyPending));
       const pastSeats=deposits(e,events).filter(s=>!live.has(s.ref)).map(s=>{
@@ -178,7 +183,7 @@ export class Pilot {
         return {ref:s.ref,quantity:s.quantity,owner:key(s.address),outcome:spent?.action,receipt:spent?.hash,session};
       });
       return {hash:e.hash,feeBps:e.feeBps??0,partySeats:planContract(e)==="party",room,bundleRecovery:e.feeBps===100 && ["bundled","party"].includes(planContract(e)),terms:e.terms,venue:e.address,hostKey:key(e.address),expired:e.terms!.closes<=now,pastSeats,
-        slots:slots.map((slot,i)=>({slot,open:available.includes(slot),joinable:e.feeBps===100 && joinable.includes(slot),ref:id(e.proof[i]),roster:rosters[slot]})),
+        slots:slots.map((slot,i)=>({slot,open:available.includes(slot),joinable:e.feeBps===100 && planContract(e)==="party" && joinable.includes(slot),ref:id(e.proof[i]),roster:rosters[slot]})),
         seats:seats.map(s=>({ref:s.ref,quantity:s.quantity,choices:s.choices,owner:key(s.address)}))};
     });
     const account=(address?:string)=>{
@@ -187,7 +192,7 @@ export class Pilot {
     };
     const feeAccounts={meetup:account(meetupEscrow),fixed:account(escrow),sized:account(sizedEscrow),bundled:account(bundledEscrow),party:account(partyEscrow)};
     const meetups=events.filter(e=>e.action==="meetupCreate").map(e=>meetupView(e,records,live,now));
-    return {meetups,meetupEscrow,escrow:partyEscrow,feeBps:pilotFeeBps,treasury,capacityRange:{min:minCapacity,max:maxCapacity},feeAccounts,feeBalance:feeAccounts.fixed,policy:deployment?settingsRefFor(deployment,0).policyId:null,plans,
+    return {meetups,meetupEscrow,usdmEscrow,escrow:partyEscrow,feeBps:pilotFeeBps,treasury,capacityRange:{min:minCapacity,max:maxCapacity},feeAccounts,feeBalance:feeAccounts.fixed,policy:deployment?settingsRefFor(deployment,0).policyId:null,plans,
       receipts:records.map(({action,hash,observed,created,parent,consumed})=>({action,hash,observed,created,parent,consumed}))};
   }
   private async canPayFeeDirectly(address:string,fee:bigint){
@@ -195,17 +200,17 @@ export class Pilot {
     const minimum=getUtxoMinLovelace({address,amount:[{unit:"lovelace",quantity:fee.toString()}]},coinsPerUtxoSize);
     return fee>=minimum;
   }
-  private async walletInputs(cbors:string[]){
+  private async walletInputs(cbors:string[], allowUsdm=false){
     const candidates=cbors.flatMap(c=>{
       check(typeof c==="string","Invalid wallet input.");
       try{
         const input=toUtxo(c);
-        return Object.keys(input.value).length===1 && !input.datum && !input.script?[input]:[];
+        return (Object.keys(input.value).length===1 || (allowUsdm && tUsdmUnit in input.value)) && !input.datum && !input.script?[input]:[];
       }catch{return [];} // An unsupported output cannot fund this transaction.
     });
     const funding=await this.provider.byRef(candidates.map(({txHash,outputIndex})=>({txHash,outputIndex})));
     return funding.filter(u=>candidates.some(x=>id(x)===id(u.input)&&x.address===u.output.address)
-      &&u.output.amount.length===1&&u.output.amount[0].unit==="lovelace"&&!u.output.plutusData&&!u.output.dataHash);
+      &&((u.output.amount.length===1&&u.output.amount[0].unit==="lovelace") || (allowUsdm && u.output.amount.some(a=>a.unit===tUsdmUnit)))&&!u.output.plutusData&&!u.output.dataHash);
   }
   private async reservedCollateral(cbors:string[]=[]){
     check(Array.isArray(cbors)&&cbors.length<=3,"The wallet returned an unexpected collateral selection.");
@@ -216,8 +221,10 @@ export class Pilot {
   async prepare(req:Request){
     const address=walletAddress(req.address);
     check(Array.isArray(req.utxos)&&req.utxos.length>0&&req.utxos.length<=200,"Use a funded Preprod test wallet with at most 200 inputs.");
-    const eligible=await this.walletInputs(req.utxos);
-    check(eligible.length,"No ADA-only wallet inputs found on Preprod. Check the wallet network and funding.");
+    const parentMeetup=isMeetupAction(req.action) && req.action!=="meetupCreate" ? this.inviteTerms(req.parent) : undefined;
+    const stable=isMeetupAction(req.action) && (req.action==="meetupCreate"?req.meetupTerms?.currency==="tUSDM":parentMeetup && "currency" in parentMeetup.terms && parentMeetup.terms.currency==="tUSDM");
+    const eligible=await this.walletInputs(req.utxos,!!stable);
+    check(eligible.length,stable?"No eligible Preprod funds found. Check your wallet network, test ADA and tUSDM.":"No ADA-only wallet inputs found on Preprod. Check the wallet network and funding.");
     const reserved=await this.reservedCollateral(req.collateralUtxos);
     const reservedRefs=new Set(reserved.map(u=>id(u.input)));
     const funding=eligible.filter(u=>!reservedRefs.has(id(u.input)));
@@ -235,7 +242,7 @@ export class Pilot {
         return {txHash:match[1],outputIndex:Number(match[2])};
       });
     }
-    const {now,events,records,deployment,builder,escrow:fixedEscrow,sizedEscrow,bundledEscrow,partyEscrow,meetupEscrow,legacy,live,treasury,balances:allBalances}=await this.ledger(recoveryTargets);
+    const {now,events,records,deployment,builder,escrow:fixedEscrow,sizedEscrow,bundledEscrow,partyEscrow,meetupEscrow,usdmEscrow,legacy,live,treasury,balances:allBalances}=await this.ledger(recoveryTargets);
     const input={provider,network,wallet} as const;
     const buildOpts={payer:wallet};
     const action=req.action;
@@ -244,9 +251,10 @@ export class Pilot {
     let built:BuiltTx,summary:string,labels:string[]=[];
     const until=now+240000;
     if(isMeetupAction(action)){
-      check(deployment && treasury && meetupEscrow,"Launch and confirm Settings first.");
-      const result=await buildMeetup({action,now,address,provider,wallet,eligible:funding,reserved,treasury,deployment,escrow:meetupEscrow,
-        script:scriptFor(deployment,100,"meetup"),terms:req.meetupTerms!,quantity:req.quantity,support:req.support,
+      const addressOfEscrow=stable?usdmEscrow:meetupEscrow;
+      check(deployment && treasury && addressOfEscrow,"Launch and confirm Settings first.");
+      const result=await buildMeetup({action,now,address,provider,wallet,eligible:funding,reserved,treasury,deployment,escrow:addressOfEscrow,
+        script:scriptFor(deployment,100,stable?"usdm":"meetup"),terms:req.meetupTerms!,quantity:req.quantity,support:req.support,
         plan:events.find(e=>e.action==="meetupCreate" && e.hash===req.parent),records,live,
         balance:allBalances.find(u=>u.output.address===meetupEscrow),balancePending:records.some(e=>e.feeContract==="meetup" && e.balanceRef && recentlyPending(e))});
       ({built,summary,labels}=result);
@@ -281,6 +289,7 @@ export class Pilot {
         const createBalance=output({label:"balance",address:escrow,value:{lovelace:feeFloat},datum:{type:"inline",data:mConStr2([])}});
         labels=["balance"];
         if(action==="fundFees"){
+          check(contract==="party" || contract==="meetup","This earlier escrow is archived. New fee balances are closed.");
           check(!balance && !balancePending,"A protocol fee balance already exists or is awaiting confirmation.");
           built=await builder.build([createBalance,guard.pubKey({address}),validity({from:now,until})],buildOpts);
           summary="Open a reusable protocol fee balance with 2 tADA from the Settings wallet. This float stays at the validator when fees are collected.";
@@ -320,6 +329,7 @@ export class Pilot {
         const end=Math.min(until,t.closes-2000);
         if(action!=="refund")check(end>Date.now()+45000,"Too close to the deadline. Refresh for recovery.");
         if(action==="join"){
+          check(plan.feeBps===100 && contract==="party","This pledge is archived and closed to new deposits.");
           check(plan.feeBps===100,"This earlier pledge is closed to new deposits. Its original recovery deadline still applies.");
           const choices=req.choices;
           check(Array.isArray(choices)&&choices.length>=1&&choices.length<=2&&new Set(choices).size===choices.length
@@ -405,8 +415,9 @@ export class Pilot {
     for(const [k,d] of this.drafts)if(d.ttl<Date.now())this.drafts.delete(k);
     check(this.drafts.size<32,"Too many open reviews. Wait two minutes.");
     this.drafts.set(ticket,{event,built,summary,ttl:Date.now()+120000});
-    return {ticket,tx:built.tx,hash:event.hash,summary,fee:String(built.fee),collateral:String(built.collateral?.total??0n),
-      outputs:built.outputs.map(o=>({address:o.address,lovelace:String(o.value.lovelace),change:!!o.change}))};
+    return {ticket,tx:built.tx,hash:event.hash,summary,...(stable?{settlementAsset:tUsdmUnit}:{}),fee:String(built.fee),collateral:String(built.collateral?.total??0n),
+      outputs:built.outputs.map(o=>({address:o.address,lovelace:String(o.value.lovelace),change:!!o.change,
+        ...(stable?{assets:Object.entries(o.value).filter(([unit])=>unit!=="lovelace").map(([unit,amount])=>({unit,quantity:String(amount)}))}:{})}))};
   }
   async submit(req:Request){
     const draft=this.drafts.get(req.ticket);

@@ -37,7 +37,7 @@ Earlier fee pledges of other sizes use `pledge_sized.sized_commitment`. The sess
 
 The progress display marks an unassigned flexible deposit in each open session it could attend. Only the matcher's disjoint full rosters enable payout. Once the matcher assigns a deposit to a complete group, its seat stops contributing to the other row.
 
-Earlier pledges keep the script and deadline chosen when they were funded. The coordinator closes the original zero-fee pilot to new joins and retains their receipts and owner-signed recovery actions. Relaunch opens a new draft with fresh dates. Its reserves and deposits require fresh funding. Each expired, unspent seat or reserve can be recovered independently for its full value.
+Earlier pledges keep the script and deadline chosen when they were funded. The coordinator closes the original zero-fee pilot to new joins and retains their receipts and owner-signed recovery actions. New activities start from Discover. Each expired, unspent seat or reserve can be recovered independently for its full value.
 
 ## Earlier pledges with bundled recovery
 
@@ -68,3 +68,17 @@ A Meetup publishes one date, a registration cutoff, a host confirmation deadline
 The initial host transaction mints a unique event marker using the existing one-shot policy and locks it with a 3 tADA reserve. Each signed contribution consumes that event output and recreates it with the same marker, terms, earlier entries and their full funds. Competing joins must refresh against the new output. The bounded roster records refund addresses, seat quantities and contributed lovelace. Confirmed seats and funding come from this on-chain roster. Flexible-date pledges continue using their original, separate deposit outputs.
 
 Only the host can confirm a qualifying Meetup, after registration closes and before the confirmation deadline. A confirmed payout burns the marker, pays exactly 1% of all contributions to the Settings treasury and returns the rest plus the reserve to the host. Settings can pause confirmation. The host may instead cancel any still-open escrow, including before registration closes. Once registration closes below the goal, or the confirmation window expires, anyone can sign to return the funds. Both return paths burn the marker, pay each original address its full contribution and return the host reserve in the same transaction. No Settings approval or protocol fee applies to returns. The submitting wallet pays the network fee. After a confirmed payout the host handles venue cancellations and refunds.
+
+## Preprod tUSDM Meetups
+
+A host chooses one currency when opening a single-date Meetup. Test ADA uses the existing Meetup validator. Test USDM uses a separate validator with the same event marker scheme, attendance or funding goals, registration cutoff and host confirmation deadline. The fungible Preprod token is identified by policy `e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c9` and asset name `0014df10745553444d`. Prices and sponsorships are stored as integers in millionths of one tUSDM. Existing ADA events retain their original terms.
+
+- The host supplies a refundable 3 tADA reserve. Opening an event requires no tUSDM or protocol fee balance.
+- Every seat pledge or sponsorship contributes its tokens and 2 tADA. One contribution may cover several seats. The event output holds the reserve, one event marker, all contributed tokens and 2 tADA per contribution. Wallet fees and collateral are separate.
+- On successful confirmation, the host receives the reserve plus 99% of the tokens. The Settings treasury receives 1%, rounded down in token units. The confirming wallet supplies the ADA needed for the treasury output. If the host controls the treasury payment key, both token shares arrive in the host output. Every contribution receives its 2 tADA back in a distinct wallet output.
+- The host may cancel before payout. Anyone may trigger returns after a missed goal or confirmation deadline. In one transaction, each original address receives its exact tUSDM and 2 tADA, and the host receives the reserve. Returns work during a Settings pause. A successful payout ends escrow protection.
+- Changing the token policy or name changes the script hash. Mainnet USDM requires a separate deployment. The existing flexible-date validator continues to accept test ADA.
+
+## Archived deployments
+
+The original zero-fee pilot and the earlier fixed, sized and bundled single-seat versions are closed to new pledges. Receipts, validators and existing settlement and recovery rules are retained. The old four-seat fee balance can release accrued fees only. Its collection rule recreates exactly 2 tADA under the same script and datum.

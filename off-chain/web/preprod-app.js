@@ -1,3 +1,4 @@
+import {formatTUsdm,meetupCurrency,tUsdmUnit} from "../src/meetup-currency.ts"
 import {meetupTemplate,isMeetup,meetupDetails,meetupProgress,updateMeetupForm,updateMeetupSchedule} from "./meetups.js"
 import {defaultCapacity, minCapacity, maxCapacity} from "../src/match.ts"
 import {sessionPayout} from "../src/plans.ts"
@@ -103,7 +104,7 @@ function updateSpotlight() {
   $("#spotlight").innerHTML=`<div class="invite-frame"><div class="invite-image">${coverPhoto(category)}
     <span class="window-label">${plan?"Open on Preprod":"Wallet-free example"}</span><div class="invite-caption">
     <span>${icon("pin")}${esc(place)}</span><h2>${esc(title)}</h2></div></div>
-    <div class="invite-body">${seats}<div class="invite-bottom"><span><b>${price} tADA</b> / seat</span>${action}</div></div></div>`
+    <div class="invite-body">${seats}<div class="invite-bottom"><span><b>${price} ${meetupCurrency(plan?.terms)}</b> / seat</span>${action}</div></div></div>`
   const button=$("#try-live")
   button.hidden=!plan
 }
@@ -180,7 +181,7 @@ function card(p,featured=false) {
   return `<article class="${featured?"featured-pledge":""}">
     <div class="cover">${coverPhoto(category)}<span class="badge">${p.template?"Template":p.feeBps===100?"Preprod pledge":"Previous pilot"} · ${esc(category)}</span>
       <button class="save" data-save="${p.id}" aria-label="Save ${esc(title)}" aria-pressed="${saved.has(p.id)}">${icon("bookmark")}</button></div>
-    <div class="info"><div class="row"><h3><button data-open="${p.id}">${esc(title)}</button></h3><strong>${price} <small>tADA / seat</small></strong></div>
+    <div class="info"><div class="row"><h3><button data-open="${p.id}">${esc(title)}</button></h3><strong>${price} <small>${meetupCurrency(p.terms)} / seat</small></strong></div>
     <p>${icon("pin")}${esc(place)}</p><p>${icon("calendar")}${dateText}</p>
     ${p.template?'<div class="foot">'+icon("group")+'Host this activity'+icon("arrow")+'</div>':progressRows(p)+`<div class="view-sessions">${accepting?`<button class="invite-action" data-invite="${p.hash}">Share invite</button><span>${isMeetup(p)?"View Meetup":"View sessions"} ${icon("arrow")}</span>`:`<button class="invite-action" data-open="${p.hash}">${closedLabel} ${icon("arrow")}</button>`}</div>`}
     </div></article>`
@@ -204,14 +205,8 @@ function render() {
   $("#catalog-intro").textContent=browsing?"Explore group plans or use an activity template to host your own.":
     view==="mine"?"Your hosted activities and the seats you’ve pledged for.":"Activities you’ve bookmarked on this device."
   $("#chips").innerHTML=categories.map(c=>`<button data-filter="${c}" aria-pressed="${filter===c}">${icon(c)}${c}</button>`).join("")
-  const previous=$("#previous-pledges")
-  if (previous) {
-    const retired=(ledger?.plans || []).filter(p=>p.feeBps!==100)
-    previous.hidden=!browsing || !retired.length
-    previous.querySelector("div").innerHTML=retired.map(p=>`<button class="text-link" data-open="${p.hash}">${esc(p.terms.title)} · ${p.expired?"Review recovery":"Recovery opens "+stamp(p.terms.closes)}</button>`).join("")
-  }
   const list=templatesAndPlans().filter(p=>
-    (!browsing || p.template || p.feeBps===100) &&
+    (p.template || isMeetup(p) || p.partySeats) &&
     (browsing || (view==="saved"?saved.has(p.id):userOwns(p))) &&
     (filter==="All" || filter===p.terms.category) && (p.terms.title+" "+p.terms.place).toLowerCase().includes(q)
   )
@@ -247,21 +242,16 @@ function inviteControls(pledge) {
 async function openInvite() {
   const hash=location.hash
   if (!isPlanLink(hash)) return
-  const relaunch=hash.startsWith("#relaunch/")
   const id=hash.split("/")[1]
   if (!/^[a-f0-9]{64}$/i.test(id)) {
     detail("Invalid invite",'<p>Ask the host to copy a fresh invite from the pledge.</p>')
     await refresh()
     return
   }
-  detail(relaunch?"Opening your replacement draft":"Opening your invite",'<p role="status">Checking the pledge and its available sessions on Preprod…</p>')
+  detail("Opening your invite",'<p role="status">Checking the pledge and its available sessions on Preprod…</p>')
   await refresh()
   if (location.hash!==hash || !$("#detail").open) return
   const p=activities().find(p=>p.hash===id.toLowerCase())
-  if (p && relaunch) {
-    history.replaceState(null,"",location.pathname+location.search+"#discover")
-    return create(p)
-  }
   if (p) return viewPlan(p)
   detail(ledger?"Pledge unavailable":"Couldn’t load this invite",ledger?
     "<p>The Preprod server could not find that pledge. Check the invite with the host.</p>":
@@ -288,18 +278,18 @@ function viewPlan(p) {
   const t=p.terms
   const capacity=t.capacity??defaultCapacity
   const cover='<div class="banner">'+coverPhoto(t.category)+'</div>'
-  const where=`<p class="location">${icon("pin")}${esc(t.place)} · ${t.price} tADA per seat</p>`
+  const where=`<p class="location">${icon("pin")}${esc(t.place)} · ${t.price} ${meetupCurrency(t)} per seat</p>`
   if (p.template) {
     detail(t.title, where+`<p>${isMeetup(p)?"Host one Meetup for up to 30 guests. Set an attendance minimum or a funding goal and accept sponsorships.":"Pick two times and publish your own pledge on Preprod."}</p>
       <button class="primary" data-use="${p.id}">Create this pledge</button>`,cover)
     return
   }
-  if (isMeetup(p)) { detail(t.title,meetupDetails(p,connected,{esc,stamp,inviteControls,contract:ledger?.meetupEscrow}),cover); return }
+  if (isMeetup(p)) { detail(t.title,meetupDetails(p,connected,{esc,stamp,inviteControls,contract:t.currency==="tUSDM"?ledger?.usdmEscrow:ledger?.meetupEscrow}),cover); return }
   const owner=connected?.addr.slice(2,58)
   const mine=p.seats.filter(s=>s.owner===owner)
   const previous=(p.pastSeats??[]).filter(s=>s.owner===owner)
   const allowed=p.slots.filter(s=>s.joinable).map(s=>s.slot)
-  const canJoin=p.feeBps===100 && allowed.length>0 && !mine.length && !previous.length && !p.expired
+  const canJoin=p.partySeats && p.feeBps===100 && allowed.length>0 && !mine.length && !previous.length && !p.expired
   const choices=allowed.length===2?[...allowed,"either"]:allowed
   const depositRow=(seat,status,hash)=>{
     const n=seat.quantity??1
@@ -310,11 +300,8 @@ function viewPlan(p) {
     ...mine.map(s=>depositRow(s,choiceLabel[choiceOf(s.choices)]+" · "+(p.expired?"Available to recover":"Funded on Preprod"),s.ref.split("#")[0])),
     ...previous.map(s=>depositRow(s,s.outcome==="refund"?"Returned to your wallet":s.session?"Paid for the "+s.session+" session":"Deposit spent · outcome unverified",s.receipt))
   ].join("")
-  const retired=p.feeBps!==100
-  const reserves=p.slots.filter(s=>s.open).length
-  const remaining=[p.seats.length && `${p.seats.length} deposit${p.seats.length===1?"":"s"} of ${t.price} tADA`,reserves && `${reserves} session reserve${reserves===1?"":"s"} of 3 tADA`].filter(Boolean).join(" and ")
-  const policy=retired?`<div class="recovery-panel"><h3>Previous pilot</h3><p>New deposits are closed. The original pledge has a 0% protocol fee. ${p.expired?"The deadline has passed.":"Recovery opens "+stamp(t.closes)+"."} ${remaining?`Still locked: ${remaining}. After expiry, each owner signs for their full amount. Pledge charges no fee on recovery.`:"All tracked deposits and reserves have been spent."}</p>
-      <button class="secondary" data-relaunch="${p.hash}">Relaunch with the 1% fee</button></div>`:
+  const retired=!p.partySeats
+  const policy=retired?`<div class="recovery-panel"><h3>Archived pledge</h3><p>Registration is closed. The original terms and transaction receipts are available below.</p></div>`:
     `<details><summary>Host payout and 1% fee</summary><p>${payoutCopy(t.price,capacity)}</p></details>`
   detail(t.title,`<section class="plan" data-parent="${p.hash}">${where}
     <p class="booking-rule"><b>Flexible dates · ${capacity} seats per session</b> · Pledging ${p.expired?"closed":"closes"} ${stamp(t.closes)}.</p>
@@ -330,7 +317,6 @@ function viewPlan(p) {
     ${progressRows(p,true)}
     <p class="close-time">${p.expired?"Each owner can now sign to recover an unspent deposit.":"A full session can pay the host before the deadline. This flexible-date pledge has no early cancellation. Once booking closes, guests can recover unused deposits and the host can recover unused reserves."} The host handles the venue reservation separately.</p>
     ${!retired && !p.expired && allowed.length?inviteControls(p):""}${policy}
-    ${!retired && p.partySeats===false && connected && p.hostKey===owner?`<button class="secondary" data-relaunch="${p.hash}">Create a new invite with party seats</button>`:""}
     <button class="quiet refresh-availability" data-action="refresh">Refresh availability</button>
     <details><summary>On-chain references</summary><a class="text-link" href="https://preprod.cardanoscan.io/transaction/${p.hash}" target="_blank" rel="noopener noreferrer">View the pledge on Cardanoscan ↗</a><p>Host wallet · ${esc(p.venue)}</p>${p.slots.map(s=>`<p>${sessionName[s.slot]} · ${s.ref}</p>`).join("")}
       ${p.seats.map(s=>`<p>${seatLabel(s.quantity??1)} · ${choiceLabel[choiceOf(s.choices)]} · ${s.ref}</p>`).join("")}</details></section>`, cover)
@@ -377,16 +363,21 @@ function renderNetwork() {
     <a target="_blank" rel="noreferrer" href="https://preprod.cardanoscan.io/transaction/${r.hash}">${r.hash} ↗</a>
     ${r.consumed?`<details><summary>Consumed references</summary>${r.consumed.join("<br>")}</details>`:""}</div>`).join(""):
     ledger?"<p>No submissions.</p>":"<p>Waiting for ledger data.</p>"
+  const archives=(ledger?.plans??[]).filter(p=>!p.partySeats)
+  if(archives.length) $("#history").insertAdjacentHTML("afterbegin",`<details><summary>Archived pledges</summary>${archives.map(p=>`<div><b>${esc(p.terms.title)}</b> · ${p.feeBps===0?"Original zero-fee pilot":"Earlier 1% pilot"} · <a href="/pledge/invite/${p.hash}">View record</a></div>`).join("")}</details>`)
   if (ledger?.treasury && ledger.feeBps===100) {
     const administration=connected?.bech32===ledger.treasury
     const accounts=Object.entries(ledger.feeAccounts??{fixed:ledger.feeBalance})
-    const controls=accounts.map(([contract,balance])=>{
+    const row=([contract,balance])=>{
       const label={meetup:"Single-date Meetups",party:"New pledges · party seats",bundled:"Earlier single-seat pledges",fixed:"Earlier four-seat pledges",sized:"Earlier variable-size pledges"}[contract]
       const collect=balance!==null && Number(balance)>0
       const action=collect?"collectFees":"fundFees"
       return `<p><b>${label}</b> · ${balance===null?"Fee balance unopened":money(balance)+" in fees"}</p>
-        ${administration && (collect || balance===null)?`<button class="secondary" data-action="${action}" data-fee-contract="${contract}">${collect?"Review fee collection":"Open fee balance · 2 tADA"}</button>`:""}`
-    }).join("")
+        ${administration && (collect || (balance===null && ["party","meetup"].includes(contract)))?`<button class="secondary" data-action="${action}" data-fee-contract="${contract}">${collect?"Review fee collection":"Open fee balance · 2 tADA"}</button>`:""}`
+    }
+    const current=([name])=>["party","meetup"].includes(name)
+    const controls=accounts.filter(current).map(row).join("")+
+      `<details><summary>Archived fee balances</summary>${accounts.filter(a=>!current(a)).map(row).join("")}</details>`
     $("#settings").insertAdjacentHTML("beforeend",`<details><summary>Protocol fee wallet</summary><p>Each successful session pays 1% of its deposits to the Settings wallet.</p><code>${esc(ledger.treasury)}</code>${controls}</details>`)
   }
   const pending=$("#pending-receipt")
@@ -396,7 +387,7 @@ function renderNetwork() {
     link.href="https://preprod.cardanoscan.io/transaction/"+waiting
     link.textContent="View transaction "+short(waiting)+" ↗"
   }
-  $("#mode span").textContent="Cardano Preprod · Test ADA"+(networkState.startsWith("Checking") || ledger?"":" · Ledger unavailable")
+  $("#mode span").textContent="Cardano Preprod · Test funds"+(networkState.startsWith("Checking") || ledger?"":" · Ledger unavailable")
 }
 async function refresh() {
   if (refreshing) return refreshing
@@ -592,9 +583,9 @@ function hostPayout() {
   hint.textContent=hint.hidden?"":restartNotice
   const form=$("#create form")
   if(form.elements.kind.value==="meetup"){
-    const e=form.elements, threshold=e.threshold.value==="attendance"?"seats":"tADA"
+    const e=form.elements, threshold=e.threshold.value==="attendance"?"seats":e.currency.value
     $("#host-payout").textContent=`Goal: ${e.target.value} ${threshold}. Capacity: ${e.capacity.value} seats. The host receives 99% of seat pledges and sponsorships on confirmation, plus the reserve.`
-    $("#fee-estimate").textContent=ledger?.treasury===connected?.bech32 && ledger?.feeAccounts?.meetup===null?"The Settings wallet also opens the reusable 2 tADA Meetup fee balance.":""
+    $("#fee-estimate").textContent=e.currency.value==="tUSDM"?"Each contribution adds 2 tADA, returned to the guest on payout or refund. If the treasury is separate, the confirming wallet also supplies the minimum ADA to deliver its token fee.":ledger?.treasury===connected?.bech32 && ledger?.feeAccounts?.meetup===null?"The Settings wallet also opens the reusable 2 tADA Meetup fee balance.":""
     return
   }
   const price=form.elements.price
@@ -610,6 +601,7 @@ function create(p) {
   form.reset()
   if (p) for (const key of ["title","place","category","price"]) form.elements[key].value=p.terms[key]
   const meetup=isMeetup(p)
+  form.elements.currency.value=meetupCurrency(p?.terms)
   form.elements.kind.value=meetup?"meetup":"flexible"
   form.elements.capacity.value=p?.terms.capacity??defaultCapacity
   updateMeetupForm(form)
@@ -655,8 +647,10 @@ async function prepare(data) {
     draft=await call({...request,collateralUtxos})
   }
   checkCurrentWallet(account)
-  review=draft
   const plan=activities().find(p=>p.hash===data.parent)
+  if((data.meetupTerms?.currency==="tUSDM" || plan?.terms.currency==="tUSDM") && draft.settlementAsset!==tUsdmUnit)
+    throw Error("This coordinator could not verify the Preprod tUSDM asset. Refresh before reviewing again.")
+  review=draft
   const isJoin=data.action==="join" && plan
   const meetupTitles={meetupCreate:"Review Meetup launch",meetupJoin:data.quantity===0?"Review sponsorship":"Review seat pledge",meetupCancel:"Cancel Meetup and refund everyone?",meetupReturn:"Review refunds to everyone",meetupConfirm:"Confirm Meetup and pay the host?"}
   $("#review-title").textContent=meetupTitles[data.action]??(isJoin?"Review your deposit":data.action==="create"?"Review reserves for "+data.terms.title:data.action==="settle"?"Review the host payout":data.action==="refund"?"Review your recovery":"Review on Preprod")
@@ -665,7 +659,7 @@ async function prepare(data) {
     <p>${data.quantity>1?(data.together?"Your whole party must go to the same session.":"Each seat can settle independently."):"This deposit can pay for one seat."} A session needs all ${plan.terms.capacity??defaultCapacity} seats funded before ${stamp(plan.terms.closes)}. The host then arranges the booking. You can reclaim any unused deposits after the deadline.</p>
     <details><summary>Verify transaction terms</summary><p>${esc(review.summary)}</p></details>`:`<p>${esc(review.summary)}</p>`}
     <p>Network fee <b>${money(review.fee)}</b><br>Collateral at risk on script failure <b>${money(review.collateral)}</b></p>
-    ${review.outputs.map(o=>`<p><b>${o.change?"Change":"Output"} · ${money(o.lovelace)}</b><br>${esc(o.address)}</p>`).join("")}
+    ${review.outputs.map(o=>`<p><b>${o.change?"Change":"Output"} · ${money(o.lovelace)}${(o.assets??[]).map(a=>a.unit===tUsdmUnit?" + "+formatTUsdm(a.quantity)+" tUSDM":" + "+esc(a.quantity)+" × "+esc(a.unit)).join("")}</b><br>${esc(o.address)}</p>`).join("")}
     <details><summary>Unsigned transaction ID</summary>${review.hash}</details>`
   show("review")
 }
@@ -808,7 +802,6 @@ function start() {
       catch { message("Select and copy the address shown above.") }
       return
     }
-    if (b.dataset.relaunch) return create(activities().find(plan=>plan.hash===b.dataset.relaunch))
     if (action==="create") return create()
     if (action==="network") { renderNetwork(); show("network"); return }
     if (action==="refresh") {

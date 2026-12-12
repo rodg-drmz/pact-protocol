@@ -17,3 +17,8 @@ it("keeps expired and earlier pilot previews accurate",()=>{
   expect(invitePage(html,{terms,acceptsDeposits:true},url,4000)).toContain("Pledging closed.");
   expect(invitePage(html,{terms,acceptsDeposits:false},url,3000)).toContain("Previous pilot · closed to new deposits.");
 });
+
+it("shows the chosen token for both seat price and funding goal in a share preview",()=>{
+  const tokenTerms={...terms,kind:"meetup" as const,currency:"tUSDM" as const,threshold:"funding" as const,target:100,confirmBy:4500};
+  expect(invitePage(html,{terms:tokenTerms,acceptsDeposits:true},url,3000)).toContain("20 tUSDM per seat · up to 6 seats. Goal: 100 tUSDM.");
+});

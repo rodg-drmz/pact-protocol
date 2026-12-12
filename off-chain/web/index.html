@@ -71,10 +71,9 @@
 <div class="catalog-tools"><label class="search"><span data-icon="search"></span><input type="search" placeholder="Search activities or places" aria-label="Search pledges or places"></label>
 <label class="sort"><span data-icon="sort"></span><select aria-label="Sort pledges"><option value="soon">Soonest</option><option value="price">Lowest deposit</option><option value="full">Most joined</option></select></label></div>
 <div class="filters"><div id="chips"></div></div>
-<!-- local pilot archive -->
 <div class="grid" id="results" aria-live="polite">Loading pledges…</div>
 </section>
-<footer><span>Pledge by <a href="https://drmz.tech/">DRMZ</a></span><div id="mode"><span>Cardano Preprod · Test ADA</span><button data-action="network">Network &amp; receipts</button></div><a href="/pledge/protection">How your pledge is protected</a><a href="#examples">Try the simulations</a></footer>
+<footer><span>Pledge by <a href="https://drmz.tech/">DRMZ</a></span><div id="mode"><span>Cardano Preprod · Test funds</span><button data-action="network">Network &amp; receipts</button></div><a href="/pledge/protection">How your pledge is protected</a><a href="#examples">Try the simulations</a></footer>
 </main>
 <dialog id="detail" aria-labelledby="detail-title"></dialog>
 <dialog id="wallet" aria-labelledby="wallet-title">
@@ -126,7 +125,8 @@
 <label>Category<select name="category"><option>Sports</option><option>Outdoors</option><option>Art</option><option>Music</option><option>Food</option><option>Learning</option></select></label>
 <label><span data-capacity-label>Seats per session</span><input type="number" min="2" max="12" value="4" step="1" required name="capacity" aria-describedby="capacity-hint"></label>
 <p class="booking-rule" id="capacity-hint">Choose 2–12 seats. Each session can pay out when that many deposits match. The size is fixed when you publish.</p>
-<label>Deposit per seat in tADA<input type="number" min="5" max="1000" value="5" required name="price"></label>
+<label data-for-mode="meetup" hidden>Pledge currency<select name="currency" disabled><option value="tADA">Test ADA (tADA)</option><option value="tUSDM">Test USDM (tUSDM)</option></select></label>
+<label><span data-price-label>Deposit per seat in tADA</span><input type="number" min="5" max="1000" value="5" required name="price"></label>
 <label data-for-mode="meetup" hidden>What makes this Meetup go ahead?<select name="threshold" disabled><option value="attendance">Minimum attendance</option><option value="funding">Funding goal</option></select></label>
 <label data-for-mode="meetup" hidden><span data-target-label>Minimum seats to go ahead</span><input type="number" name="target" value="20" required disabled></label>
 <label><span data-first-label>First session · local time</span><input name="early" aria-describedby="meetup-schedule-hint" type="datetime-local" required></label>

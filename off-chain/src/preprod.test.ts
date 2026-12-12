@@ -1,3 +1,4 @@
+import {tUsdmUnit} from "./meetup-currency.js";
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -41,12 +42,14 @@ function testLedger(dir:string){
   };
   const app=new Pilot(provider,dir);
   const reserveDrafts=new Map<string,Awaited<ReturnType<Pilot["prepare"]>>>();
-  async function payer(i:number){
+  async function payer(i:number, tokens:Record<string,string>={}){
     const wallet=new MeshWallet({networkId:0,key:{type:"mnemonic",words:MeshWallet.brew() as string[]}});
     await wallet.init();
     const address=await wallet.getChangeAddress();
     for(const [outputIndex,quantity] of ["100000000","10000000","10000000"].entries())
       rows.push({input:{txHash:String(i).padStart(64,"0"),outputIndex},output:{address,amount:[{unit:"lovelace",quantity}]}});
+    if(Object.keys(tokens).length)rows.push({input:{txHash:String(i).padStart(64,"0"),outputIndex:3},
+      output:{address,amount:[{unit:"lovelace",quantity:"5000000"},...Object.entries(tokens).map(([unit,quantity])=>({unit,quantity}))]}});
     return async(action:string,data:object={})=>{
       const utxos=rows.filter(u=>u.output.address===address).map(u=>core.toTxUnspentOutput(u).toCbor());
       const review=await app.prepare({action,address:core.Address.fromBech32(address).toBytes(),utxos,...data} as never);
@@ -90,6 +93,55 @@ describe("Preprod interface",()=>{
     expect(()=>walletAddress("61"+"ab".repeat(28))).toThrow();
     expect(()=>new Demeter("preprod","")).toThrow();
   });
+  it.runIf(hasBundledBlueprint())("settles and returns pinned tUSDM and each guest’s ADA, including a full roster",async()=>{
+    const dir=mkdtempSync(join(tmpdir(),"pledge-usdm-"));
+    try {
+      const {app,rows,payer}=testLedger(dir);
+      const treasury=await payer(700), host=await payer(701);
+      await treasury("setup");
+      const now=Date.now(),closes=now+900000,confirmBy=closes+1200000;
+      const terms={kind:"meetup",currency:"tUSDM",title:"Stablecoin Meetup",place:"San Diego",category:"Learning",
+        price:15,capacity:30,threshold:"attendance",target:20,closes,confirmBy,early:confirmBy+3600000};
+      const create=(actor=host)=>actor("meetupCreate",{meetupTerms:terms});
+      const cancel=await create(),pay=await create(),missed=await create(),combined=await create(treasury);
+      const wrong=await payer(702,{["aa".repeat(28)+tUsdmUnit.slice(56)]:"300000000"});
+      await expect(wrong("meetupJoin",{parent:cancel,quantity:1})).rejects.toThrow(/requires 15 Preprod tUSDM/);
+      const guest=await payer(703,{[tUsdmUnit]:"900000000"});
+      for(const parent of [cancel,pay]) await guest("meetupJoin",{parent,quantity:1});
+      await guest("meetupJoin",{parent:missed,quantity:2});
+      await guest("meetupJoin",{parent:combined,quantity:20});
+      await expect(guest("meetupCancel",{parent:cancel})).rejects.toThrow(/Only the host/);
+      // Maximum distinct refund outputs: 30 attendees and 10 sponsors.
+      for(let i=0;i<39;i++){
+        const contributor=await payer(710+i,{[tUsdmUnit]:"100000000"});
+        const contribution=i<29?{quantity:1}:{quantity:0,support:5};
+        for(const parent of [cancel,pay])await contributor("meetupJoin",{parent,...contribution});
+      }
+      const amount=(u:UTxO,unit:string)=>Number(u.output.amount.find(a=>a.unit===unit)?.quantity??0);
+      const state=(await app.status()).meetups.find(m=>m.hash===cancel)!;
+      expect(state).toMatchObject({seats:30,sponsors:10,gross:500_000_000,qualifies:true});
+      const refund=await host("meetupCancel",{parent:cancel});
+      const paidEntries=new Set<number>();
+      const refunds=rows.filter(u=>u.input.txHash===refund);
+      for(const e of state.entries) {
+        const index=refunds.findIndex((u,i)=>!paidEntries.has(i) && u.output.address===e.address &&
+          amount(u,tUsdmUnit)===e.amount && amount(u,"lovelace")===2000000);
+        expect(index).toBeGreaterThanOrEqual(0);
+        paidEntries.add(index);
+      }
+      vi.setSystemTime(closes+10000);
+      const closed=await host("meetupConfirm",{parent:pay});
+      const payout=rows.filter(u=>u.input.txHash===closed);
+      expect(amount(payout[0],tUsdmUnit)).toBe(495000000);
+      expect(amount(payout[1],tUsdmUnit)).toBe(5000000);
+      expect(payout.slice(2,2+state.entries.length).map(u=>[u.output.address,amount(u,"lovelace")]))
+        .toEqual(state.entries.map(e=>[e.address,2000000]));
+      const together=await treasury("meetupConfirm",{parent:combined});
+      expect(amount(rows.find(u=>u.input.txHash===together)!,tUsdmUnit)).toBe(300000000);
+      await guest("meetupReturn",{parent:missed});
+      expect((await app.status()).feeAccounts.meetup).toBeNull();
+    }finally{rmSync(dir,{recursive:true,force:true})}
+  },300000);
   it.runIf(hasBundledBlueprint())("confirms or atomically refunds a full single-date Meetup with sponsors",async()=>{
     const dir=mkdtempSync(join(tmpdir(),"pledge-meetup-"));
     try {
@@ -215,7 +267,7 @@ describe("Preprod interface",()=>{
       expect(after.pastSeats.every(s=>s.outcome==="settle" && s.session==="early")).toBe(true);
       // Exercise the most expensive supported size with two choices per deposit
       // and a rolling balance. Fixed pledges keep their original fee account.
-      await treasury("fundFees",{feeContract:"sized"});
+      await expect(treasury("fundFees",{feeContract:"sized"})).rejects.toThrow(/archived/);
       const large=await host("create",{terms:{...terms,price:5,capacity:maxCapacity}});
       for(let i=0;i<maxCapacity-1;i++) await (await payer(40+i))("join",{parent:large,choices:["early","late"]});
       await expect(host("settle",{parent:large,slot:"late"})).rejects.toThrow(/no longer complete/);
@@ -227,7 +279,7 @@ describe("Preprod interface",()=>{
       const largePayout=await host("settle",{parent:large,slot:"late"});
       expect(rows.some(u=>u.input.txHash===largePayout && u.output.address===capped.venue &&
         u.output.amount[0].quantity===String(3000000+maxCapacity*4950000))).toBe(true);
-      expect((await app.status()).feeAccounts).toEqual({meetup:null,party:String(maxCapacity*50000),bundled:null,sized:"0",fixed:null});
+      expect((await app.status()).feeAccounts).toEqual({meetup:null,party:String(maxCapacity*50000),bundled:null,sized:null,fixed:null});
       await treasury("collectFees",{feeContract:"party"});
       const small=await treasury("create",{terms:{...terms,capacity:minCapacity}});
       for(const join of buyers.slice(0,minCapacity)) await join("join",{parent:small,choices:["early"]});
