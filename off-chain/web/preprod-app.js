@@ -1,4 +1,4 @@
-import {meetupTemplate,isMeetup,meetupDetails,meetupProgress,updateMeetupForm} from "./meetups.js"
+import {meetupTemplate,isMeetup,meetupDetails,meetupProgress,updateMeetupForm,updateMeetupSchedule} from "./meetups.js"
 import {defaultCapacity, minCapacity, maxCapacity} from "../src/match.ts"
 import {sessionPayout} from "../src/plans.ts"
 import {initExamples, selectExample} from "./examples.js"
@@ -622,6 +622,7 @@ function create(p) {
     const date=new Date(Math.ceil(time/60000)*60000)
     form.elements[key].value=new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,16)
   }
+  updateMeetupSchedule(form)
   if ($("#detail").open) $("#detail").close()
   hostPayout()
   show("create")
@@ -748,6 +749,7 @@ function start() {
   createForm.addEventListener("input",event=>{
     if(event.target.name==="threshold") createForm.elements.target.value=event.target.value==="attendance"?Math.min(20,Number(capacityInput.value)):200
     updateMeetupForm(createForm,event.target.name==="kind")
+    updateMeetupSchedule(createForm)
     hostPayout()
   })
   $("#detail").addEventListener("submit",event=>{
@@ -833,6 +835,8 @@ function start() {
   })
   $("#create form").onsubmit=event=>{
     event.preventDefault()
+    updateMeetupSchedule(event.target)
+    if (!event.target.reportValidity()) return
     const terms=Object.fromEntries(new FormData(event.target))
     terms.price=Number(terms.price)
     terms.capacity=Number(terms.capacity)

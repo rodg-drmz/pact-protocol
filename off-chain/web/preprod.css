@@ -405,3 +405,6 @@ body[data-page="protection"] :is(#hero,#process,#catalog) {display:none}
 .meetup-contribution {margin:16px 0;align-items:end}
 .meetup-contribution label {display:grid;gap:5px}
 .meetup-contribution input {width:9rem}
+
+#create [aria-invalid="true"] { border-color: #f9adbc; }
+#create #meetup-schedule-hint.invalid { color: #f9adbc; }

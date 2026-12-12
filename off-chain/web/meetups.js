@@ -1,3 +1,4 @@
+import {meetupScheduleIssue} from "../src/meetup-schedule.ts"
 export const meetupTemplate = {
   id:"template-meetup", template:true,
   terms:{kind:"meetup",category:"Learning",title:"San Diego Meetup",place:"San Diego",price:10,capacity:30,threshold:"attendance",target:20}
@@ -63,4 +64,22 @@ export function updateMeetupForm(form, resetCapacity=false) {
   e.target.min=attendance?1:5
   e.target.max=attendance?e.capacity.value:100000
   form.querySelector("#capacity-hint").textContent=meetup?"Registration stays open after the goal is reached. The seat limit is fixed once published.":"Choose 2–12 seats. Each session can pay out when that many deposits match."
+}
+
+export function updateMeetupSchedule(form) {
+  const e=form.elements, hint=form.querySelector("#meetup-schedule-hint")
+  const schedule={closes:Date.parse(e.closes.value),confirmBy:Date.parse(e.confirmBy.value),early:Date.parse(e.early.value)}
+  const active=e.kind.value==="meetup"
+  const issue=active && Object.values(schedule).every(Number.isFinite) ? meetupScheduleIssue(schedule,Date.now()) : undefined
+  let message=issue?.message || "Once bookings close, you have until the confirmation deadline to sign the payout. If that deadline passes, anyone can trigger refunds."
+  if (issue?.earliest) message+=" Earliest deadline: "+new Date(issue.earliest).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})+"."
+  for (const field of Object.keys(schedule)) {
+    const invalid=issue?.field===field
+    e[field].setCustomValidity(invalid?message:"")
+    if (invalid) e[field].setAttribute("aria-invalid","true")
+    else e[field].removeAttribute("aria-invalid")
+  }
+  hint.hidden=!active
+  hint.textContent=active?message:""
+  hint.classList.toggle("invalid",!!issue)
 }

@@ -48,7 +48,7 @@
     "react-dom": "19.3.1",
     "tsx": "^4.0.0",
     "typescript": "^5.0.0",
-    "vitest": "^2.0.0"
+    "vitest": "4.1.12"
   },
   "overrides": {
     "@connectrpc/connect-node@1.4.0": {

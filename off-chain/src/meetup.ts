@@ -1,3 +1,4 @@
+import {meetupScheduleIssue} from "./meetup-schedule.js";
 import {
   applyParamsToScript, builtinByteString, collateral, deserializeAddress, deserializeDatum, getUtxoMinLovelace,
   guard, mConStr, mConStr0, mConStr1, mConStr2, mPubKeyAddress, mint, output, outputReference,
@@ -35,9 +36,8 @@ function validateTerms(t:MeetupTerms, now:number):MeetupTerms {
     categories.includes(t.category) && integer(t.price,5,1000) && integer(t.capacity,1,30),"Choose a name, location, 1–30 seats and a seat price of 5–1,000 tADA.");
   requireThat(t.threshold==="attendance"?integer(t.target,1,t.capacity):t.threshold==="funding" && integer(t.target,5,100000),
     "Choose a minimum within capacity, or a funding goal of 5–100,000 tADA.");
-  requireThat([t.closes,t.confirmBy,t.early].every(Number.isSafeInteger) && t.closes>now+300000 &&
-    t.confirmBy>=t.closes+300000 && t.early>t.confirmBy && t.early<now+366*86400000,
-    "Registration must stay open for at least five minutes. Allow five minutes or more to confirm, before the event starts.");
+  const issue=meetupScheduleIssue(t,now);
+  if (issue) throw new UserError(issue.message);
   return {kind:"meetup",title:t.title.trim(),place:t.place.trim(),category:t.category,price:t.price,capacity:t.capacity,
     threshold:t.threshold,target:t.target,early:t.early,closes:t.closes,confirmBy:t.confirmBy};
 }

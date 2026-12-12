@@ -129,10 +129,11 @@
 <label>Deposit per seat in tADA<input type="number" min="5" max="1000" value="5" required name="price"></label>
 <label data-for-mode="meetup" hidden>What makes this Meetup go ahead?<select name="threshold" disabled><option value="attendance">Minimum attendance</option><option value="funding">Funding goal</option></select></label>
 <label data-for-mode="meetup" hidden><span data-target-label>Minimum seats to go ahead</span><input type="number" name="target" value="20" required disabled></label>
-<label><span data-first-label>First session · local time</span><input name="early" type="datetime-local" required></label>
+<label><span data-first-label>First session · local time</span><input name="early" aria-describedby="meetup-schedule-hint" type="datetime-local" required></label>
 <label data-for-mode="flexible">Second session<input name="late" type="datetime-local" required></label>
-<label>Close bookings<input name="closes" type="datetime-local" required></label>
-<label data-for-mode="meetup" hidden>Host confirmation deadline<input type="datetime-local" name="confirmBy" required disabled></label>
+<label>Close bookings<input name="closes" aria-describedby="meetup-schedule-hint" type="datetime-local" required></label>
+<label data-for-mode="meetup" hidden>Host confirmation deadline<input type="datetime-local" aria-describedby="meetup-schedule-hint" name="confirmBy" required disabled></label>
+<p id="meetup-schedule-hint" class="booking-rule" aria-live="polite" hidden></p>
 <p id="replacement-terms" class="booking-rule" hidden>This replacement starts with a 15-minute booking window for testing. You can change the closing time before signing. The original pledge keeps its own recovery date.</p>
 <p data-for-mode="meetup" hidden>You’ll lock one refundable 3 tADA reserve. Guests can reserve seats or sponsor without attending. Cancel before payout to refund everyone.</p>
 <p data-for-mode="flexible">You’ll lock 3 tADA for each session, 6 tADA total. You can recover unused reserves after booking closes. For early host cancellation and group refunds, choose Single-date Meetup.</p>
